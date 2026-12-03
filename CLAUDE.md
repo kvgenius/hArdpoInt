@@ -2,7 +2,7 @@
 
 Hardpoint is a self-contained Electron + Vite + React app that monitors and
 controls local AI and tool servers (Ollama, Chatterbox, even a Wreckfest 2 server) and GPU/CPU load. Source of truth:
-https://github.com/gerp93/hArdpoInt
+https://github.com/kvgenius/hArdpoInt
 
 ## Commands
 
@@ -26,4 +26,4 @@ Data stays on the machine; Hardpoint does not ship models. Windows Chatterbox la
 
 ## Standards
 
-Follow [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards) for theming, release/CI, licensing, and menu conventions (View + Help only).
+Follow [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards) for theming, release/CI, licensing, and menu conventions (View + Help only).

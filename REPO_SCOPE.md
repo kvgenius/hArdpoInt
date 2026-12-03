@@ -16,4 +16,4 @@ Hardpoint is a **local services dashboard** focused on AI servers (Ollama, Chatt
 
 - Model download UI, roleplay/general chat, TTS playback, database or encryption features (those live in RolePlaymate)
 
-See [KVG_Standards REPO_SCOPE](https://github.com/gerp93/KVG_Standards) for the shared standards map.
+See [KVG_Standards REPO_SCOPE](https://github.com/kvgenius/KVG_Standards) for the shared standards map.

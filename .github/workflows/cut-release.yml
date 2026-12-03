@@ -1,5 +1,5 @@
 # Entry point for cutting a Hardpoint release. Adapted from the template at
-# gerp93/KVG_Standards/templates/cut-release.yml.
+# kvgenius/KVG_Standards/templates/cut-release.yml.
 
 name: Cut Release
 
@@ -55,7 +55,7 @@ jobs:
 
   release:
     needs: tag
-    uses: gerp93/KVG_Standards/.github/workflows/release-electron.yml@main
+    uses: kvgenius/KVG_Standards/.github/workflows/release-electron.yml@main
     with:
       version: ${{ needs.tag.outputs.version }}
     permissions:
