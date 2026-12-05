@@ -49,6 +49,13 @@ describe('guardRequest over Tailscale', () => {
     expect(call({ login: 'gerp93' }).ok).toBe(false);
   });
 
+  it('tells the owner which login or name was refused', () => {
+    const wrongLogin = call({ login: 'gerp93@github.com' });
+    expect(wrongLogin.ok === false && wrongLogin.message).toContain('"gerp93@github.com"');
+    const wrongHost = call({ host: 'kgerp_pc.example' });
+    expect(wrongHost.ok === false && wrongHost.message).toContain('"kgerp_pc.example"');
+  });
+
   it('treats a blank identity header as no identity (and so judges by the loopback rules)', () => {
     expect(call({ login: '   ' }).ok).toBe(false);
     expect(call({ login: '   ', host: '127.0.0.1:3921' }).ok).toBe(true);

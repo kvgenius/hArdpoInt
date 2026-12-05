@@ -89,10 +89,21 @@ function guardTailnet(input: GuardInput, login: string): GuardResult {
     return { ok: false, status: 403, message: 'Forbidden: Tailscale access is turned off in Hardpoint.' };
   }
   if (!settings.allowedLogins.includes(decodeLogin(login))) {
-    return { ok: false, status: 403, message: 'Forbidden: this Tailscale login is not allowed.' };
+    // Tailscale itself told us this login, so showing it back helps the owner add it exactly.
+    const shown = decodeLogin(login).replace(/[^\x21-\x7e]/g, '?').slice(0, 100);
+    return {
+      ok: false,
+      status: 403,
+      message: `Forbidden: the Tailscale login "${shown}" is not on Hardpoint's allowed list (Remote tab).`,
+    };
   }
   if (!tailnetHostAllowed(input.host, settings.hostnames)) {
-    return { ok: false, status: 403, message: 'Forbidden: unexpected Host header.' };
+    const shown = (input.host ?? '').replace(/[^\x21-\x7e]/g, '?').slice(0, 100);
+    return {
+      ok: false,
+      status: 403,
+      message: `Forbidden: Hardpoint does not answer to the name "${shown}" over Tailscale.`,
+    };
   }
   if (input.origin !== undefined && !sameOrigin(input.origin, input.host as string)) {
     return { ok: false, status: 403, message: 'Forbidden: this page may not use the Hardpoint API.' };

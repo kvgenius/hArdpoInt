@@ -53,11 +53,25 @@ function uniqueValid(raw: unknown, normalize: (value: unknown) => string | null,
   return out;
 }
 
+/**
+ * The name Tailscale gives a PC: its computer name made DNS-safe (lower case, anything else becomes
+ * a hyphen). `kgerp_PC` is reached as `kgerp-pc`.
+ */
+export function machineNameFromComputerName(computerName: string): string | null {
+  const dashed = computerName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63)
+    .replace(/-+$/, '');
+  return normalizeHostname(dashed);
+}
+
 /** Read the saved setting; anything missing or malformed means "off, nobody allowed". */
-export function normalizeTailscaleSettings(raw: unknown, defaultHostname: string): TailscaleSettings {
+export function normalizeTailscaleSettings(raw: unknown, computerName: string): TailscaleSettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const hostnames = uniqueValid(source.hostnames, normalizeHostname, 5);
-  const fallback = normalizeHostname(defaultHostname);
+  const fallback = machineNameFromComputerName(computerName);
   return {
     enabled: source.enabled === true,
     allowedLogins: uniqueValid(source.allowedLogins, normalizeLogin, MAX_LOGINS),
