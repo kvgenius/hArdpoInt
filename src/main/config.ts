@@ -4,6 +4,7 @@ import { app } from 'electron';
 import type { Mount } from '../shared/mountSchema';
 import type { SavedCommand, SshHost } from '../shared/commandSchema';
 import { migrateLegacyService, normalizeMount } from '../shared/mountSchema';
+import type { TailscaleSettings } from '../shared/tailscale';
 
 export interface AppConfig {
   /** @deprecated kept for one-release migration only */
@@ -23,6 +24,8 @@ export interface AppConfig {
   /** Command board: saved commands and the SSH hosts they can run on. */
   commands?: SavedCommand[];
   sshHosts?: SshHost[];
+  /** Opt-in access from the tailnet through `tailscale serve` (see shared/tailscale.ts). */
+  tailscale?: TailscaleSettings;
 }
 
 function getConfigPath(): string {

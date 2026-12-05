@@ -53,6 +53,7 @@ export type {
 import type { DashboardMount, Mount, MountTemplateInfo } from './mountSchema';
 import type { AgentApi } from './agentTypes';
 import type { CommandsApi } from './commandSchema';
+import type { TailscaleApi } from './tailscale';
 
 export type { AgentApi, AgentEvent } from './agentTypes';
 
@@ -173,4 +174,6 @@ export interface HardpointApi {
   agent?: AgentApi;
   /** Command board. Desktop window only: never on the HTTP API, never offered to the assistant. */
   commands?: CommandsApi;
+  /** Tailscale access settings. Desktop window only: never on the HTTP API. */
+  tailscale?: TailscaleApi;
 }

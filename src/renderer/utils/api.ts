@@ -7,7 +7,19 @@ import type {
   ScanHit,
 } from '../../shared/types';
 
-const HTTP_API_ROOT = 'http://127.0.0.1:3921';
+const LOOPBACK_API_ROOT = 'http://127.0.0.1:3921';
+
+/**
+ * Where the HTTP API lives. A page served from this PC's loopback (the Vite dev server, an embed
+ * host) or from a file talks to 127.0.0.1:3921. A page served by Hardpoint itself to another machine
+ * (over Tailscale) must use its own origin: there, 127.0.0.1 is the viewer's own computer.
+ */
+export function apiRoot(location: Pick<Location, 'protocol' | 'hostname'> | undefined = globalThis.location): string {
+  if (!location) return LOOPBACK_API_ROOT;
+  const web = location.protocol === 'http:' || location.protocol === 'https:';
+  const loopback = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname);
+  return web && !loopback ? '' : LOOPBACK_API_ROOT;
+}
 
 function hasIpc(): boolean {
   return typeof window !== 'undefined' && window.hardpoint != null;
@@ -50,7 +62,7 @@ function normalizeStatus(raw: Partial<DashboardStatus> | null | undefined): Dash
 }
 
 async function httpJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${HTTP_API_ROOT}${path}`, {
+  const response = await fetch(`${apiRoot()}${path}`, {
     ...init,
     cache: 'no-store',
     headers: {

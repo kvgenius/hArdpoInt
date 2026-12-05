@@ -25,6 +25,23 @@ describe('isTrustedRendererUrl', () => {
   });
 });
 
+describe('Tailscale settings stay in the app window', () => {
+  it('has no route to read or change them on the HTTP API, and none for the Assistant', () => {
+    expect(read('apiServer.ts')).not.toMatch(/\/api\/tailscale/);
+    expect(read('apiServer.ts')).not.toMatch(/writeConfig|tailscale:set/);
+    for (const file of fs.readdirSync(path.join(mainDir, 'agent')).filter((f) => f.endsWith('.ts'))) {
+      expect(read('agent', file), file).not.toMatch(/tailscale/i);
+    }
+  });
+
+  it('registers both handlers through the trusted-sender check', () => {
+    const source = read('tailscale.ts');
+    expect(source.match(/ipcMain\.handle\(/g)).toHaveLength(1);
+    expect(source).toMatch(/isTrustedRendererUrl\(event\.senderFrame\?\.url/);
+    expect(read('main.ts')).not.toMatch(/ipcMain\.handle\(\s*'tailscale:/);
+  });
+});
+
 // Crude on purpose: these fail loudly if someone wires saved commands to the HTTP API or the
 // Assistant, which is the one thing this feature must never allow.
 describe('saved commands stay in the app window', () => {
