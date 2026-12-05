@@ -67,7 +67,9 @@ export function TailscalePanel({ api }: { api: TailscaleApi }) {
       </label>
 
       <label className="field">
-        Allowed Tailscale logins (one per line, for example <code>someone@github</code>)
+        Allowed Tailscale logins, one per line, written exactly as Tailscale shows them (a GitHub
+        login is <code>name@github</code>, with no <code>.com</code>; a Google one is{' '}
+        <code>name@gmail.com</code>). If a device is refused, its page prints the login to add.
         <textarea rows={3} value={logins} onChange={(e) => setLogins(e.target.value)} />
       </label>
 

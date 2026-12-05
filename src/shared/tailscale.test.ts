@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeHostname, normalizeLogin, normalizeTailscaleSettings, validateTailscaleInput } from './tailscale';
+import {
+  machineNameFromComputerName,
+  normalizeHostname,
+  normalizeLogin,
+  normalizeTailscaleSettings,
+  validateTailscaleInput,
+} from './tailscale';
 
 describe('normalizeTailscaleSettings', () => {
   it('is off, with nobody allowed, when nothing is saved', () => {
@@ -18,6 +24,20 @@ describe('normalizeTailscaleSettings', () => {
     );
     expect(s.allowedLogins).toEqual(['a@github']);
     expect(s.hostnames).toEqual(['my-pc']);
+  });
+});
+
+describe('machineNameFromComputerName', () => {
+  it('matches how Tailscale names a PC', () => {
+    expect(machineNameFromComputerName('kgerp_PC')).toBe('kgerp-pc');
+    expect(machineNameFromComputerName('KGERP-PC')).toBe('kgerp-pc');
+    expect(machineNameFromComputerName("Kaleb's  Desktop")).toBe('kaleb-s-desktop');
+    expect(machineNameFromComputerName('__')).toBeNull();
+    expect(machineNameFromComputerName('')).toBeNull();
+  });
+
+  it('is what the saved setting falls back to', () => {
+    expect(normalizeTailscaleSettings({ enabled: true, hostnames: [] }, 'kgerp_PC').hostnames).toEqual(['kgerp-pc']);
   });
 });
 
