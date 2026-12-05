@@ -33,6 +33,13 @@ describe('guardRequest', () => {
     expect(ok('POST', '127.0.0.1:3921', 'not a url')).toBe(false);
   });
 
+  it('refuses a tailnet Host that has no Tailscale identity header', () => {
+    // A tailnet Host without the identity header (a Funnel request, or a rebinding site) is refused.
+    expect(guardRequest({ method: 'GET', host: 'kgerp-pc.tail1234.ts.net', origin: undefined, port: PORT }).ok).toBe(
+      false
+    );
+  });
+
   it('lets packaged file:// host apps read, but not websites', () => {
     expect(ok('GET', '127.0.0.1:3921', 'null')).toBe(true);
     expect(ok('OPTIONS', '127.0.0.1:3921', 'null')).toBe(true);

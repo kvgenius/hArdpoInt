@@ -1,5 +1,5 @@
 /**
- * Who may talk to the loopback API on 127.0.0.1:3921.
+ * Who may talk to the Hardpoint API and UI on 127.0.0.1:3921.
  *
  * Binding to loopback keeps other machines out, but not web pages in the user's browser or other
  * local programs. Two checks close that:
@@ -9,7 +9,16 @@
  *    Electron main) or from a page served from loopback (the embedded UI). Any other Origin, including
  *    `null` (sandboxed iframes, data: URLs), is refused.
  * Reads may also come from `null` (packaged host apps load their renderer from file://).
+ *
+ * Tailscale access is a separate, opt-in path. `tailscale serve` runs on this PC, so tailnet requests
+ * still arrive from loopback, with the caller's identity in `Tailscale-User-Login` and the original
+ * Host. A request that carries that header is judged only by the tailnet rules below (never by the
+ * loopback rules): access must be switched on, the login must be on the allow list, the Host must be
+ * one of this PC's tailnet names (so a rebinding site cannot borrow the header), and any Origin must
+ * be the page's own. Funnel traffic carries no identity header, so it never gets in.
  */
+
+import type { TailscaleSettings } from '../shared/tailscale';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
@@ -18,9 +27,13 @@ export interface GuardInput {
   host: string | undefined;
   origin: string | undefined;
   port: number;
+  /** Value of the `Tailscale-User-Login` request header, when present. */
+  tailscaleLogin?: string;
+  /** Current Tailscale settings. Absent means access is off. */
+  tailscale?: TailscaleSettings;
 }
 
-export type GuardResult = { ok: true } | { ok: false; status: number; message: string };
+export type GuardResult = { ok: true; via: 'loopback' | 'tailscale' } | { ok: false; status: number; message: string };
 
 function hostAllowed(host: string | undefined, port: number): boolean {
   if (!host) return false;
@@ -41,15 +54,64 @@ export function isLoopbackOrigin(origin: string): boolean {
   }
 }
 
+/** `kgerp-pc`, `kgerp-pc:8080` or `kgerp-pc.some-tailnet.ts.net` for a configured machine name. */
+export function tailnetHostAllowed(host: string | undefined, hostnames: string[]): boolean {
+  if (!host) return false;
+  try {
+    const { hostname } = new URL(`http://${host}`);
+    const labels = hostname.toLowerCase().split('.');
+    if (!hostnames.includes(labels[0])) return false;
+    return labels.length === 1 || hostname.toLowerCase().endsWith('.ts.net');
+  } catch {
+    return false;
+  }
+}
+
+function sameOrigin(origin: string, host: string): boolean {
+  try {
+    return new URL(origin).host === new URL(`http://${host}`).host;
+  } catch {
+    return false;
+  }
+}
+
+function decodeLogin(raw: string): string {
+  try {
+    return decodeURIComponent(raw).trim().toLowerCase();
+  } catch {
+    return raw.trim().toLowerCase();
+  }
+}
+
+function guardTailnet(input: GuardInput, login: string): GuardResult {
+  const settings = input.tailscale;
+  if (!settings?.enabled) {
+    return { ok: false, status: 403, message: 'Forbidden: Tailscale access is turned off in Hardpoint.' };
+  }
+  if (!settings.allowedLogins.includes(decodeLogin(login))) {
+    return { ok: false, status: 403, message: 'Forbidden: this Tailscale login is not allowed.' };
+  }
+  if (!tailnetHostAllowed(input.host, settings.hostnames)) {
+    return { ok: false, status: 403, message: 'Forbidden: unexpected Host header.' };
+  }
+  if (input.origin !== undefined && !sameOrigin(input.origin, input.host as string)) {
+    return { ok: false, status: 403, message: 'Forbidden: this page may not use the Hardpoint API.' };
+  }
+  return { ok: true, via: 'tailscale' };
+}
+
 export function guardRequest(input: GuardInput): GuardResult {
+  const login = input.tailscaleLogin?.trim();
+  if (login) return guardTailnet(input, login);
+
   if (!hostAllowed(input.host, input.port)) {
     return { ok: false, status: 403, message: 'Forbidden: unexpected Host header.' };
   }
   const { origin } = input;
-  if (origin === undefined) return { ok: true };
+  if (origin === undefined) return { ok: true, via: 'loopback' };
 
   const method = (input.method ?? 'GET').toUpperCase();
   const readOnly = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-  if (isLoopbackOrigin(origin) || (readOnly && origin === 'null')) return { ok: true };
+  if (isLoopbackOrigin(origin) || (readOnly && origin === 'null')) return { ok: true, via: 'loopback' };
   return { ok: false, status: 403, message: 'Forbidden: this page may not use the Hardpoint API.' };
 }

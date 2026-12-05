@@ -3,6 +3,7 @@ import * as http from 'http';
 import * as path from 'path';
 import { app } from 'electron';
 import { guardRequest } from './apiGuard';
+import { readTailscaleSettings } from './tailscale';
 import { buildDashboardStatus } from './statusSnapshot';
 import { clearCommandLog } from './commandLog';
 import { killActiveGpuProcess } from './gpu';
@@ -23,6 +24,8 @@ const API_PORT = 3921;
 // host apps (RolePlaymate.exe / KVGenius) load their renderer from file://, so `file:` must
 // be listed explicitly or Chromium refuses to frame the UI. Server is loopback-only.
 const FRAME_ANCESTORS_CSP = 'frame-ancestors * file:';
+// The tailnet UI is for its own tab only: no other site may frame it (clickjacking).
+const TAILNET_FRAME_CSP = "frame-ancestors 'self'";
 
 function isLoopbackAddress(address: string | undefined): boolean {
   if (!address) return false;
@@ -67,7 +70,7 @@ function rendererRoot(): string {
   return path.join(app.getAppPath(), 'dist', 'renderer');
 }
 
-function serveStaticFile(urlPath: string, res: http.ServerResponse): boolean {
+function serveStaticFile(urlPath: string, res: http.ServerResponse, frameAncestors = FRAME_ANCESTORS_CSP): boolean {
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(rendererRoot(), safePath === '/' || safePath === '.' ? 'index.html' : safePath);
   if (!filePath.startsWith(rendererRoot())) {
@@ -89,7 +92,7 @@ function serveStaticFile(urlPath: string, res: http.ServerResponse): boolean {
   };
   res.writeHead(200, {
     'Content-Type': types[ext] ?? 'application/octet-stream',
-    ...(ext === '.html' ? { 'Content-Security-Policy': FRAME_ANCESTORS_CSP } : {}),
+    ...(ext === '.html' ? { 'Content-Security-Policy': frameAncestors } : {}),
   });
   fs.createReadStream(filePath).pipe(res);
   return true;
@@ -121,18 +124,24 @@ export function startApiServer(handlers?: ApiHandlers): void {
     }
 
     const origin = req.headers.origin;
+    const tailscaleLogin = req.headers['tailscale-user-login'];
     const guard = guardRequest({
       method: req.method,
       host: req.headers.host,
       origin: typeof origin === 'string' ? origin : undefined,
       port: API_PORT,
+      tailscaleLogin: typeof tailscaleLogin === 'string' ? tailscaleLogin : undefined,
+      // Only read when a tailnet request needs it (the file is small, but status polls often).
+      tailscale: typeof tailscaleLogin === 'string' ? readTailscaleSettings() : undefined,
     });
     if (!guard.ok) {
       res.writeHead(guard.status, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(guard.message);
       return;
     }
-    const cors = corsHeaders(typeof origin === 'string' ? origin : undefined);
+    const viaTailscale = guard.via === 'tailscale';
+    // Tailnet pages are same-origin, so they need no CORS grant at all.
+    const cors = viaTailscale ? {} : corsHeaders(typeof origin === 'string' ? origin : undefined);
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, cors);
@@ -150,6 +159,11 @@ export function startApiServer(handlers?: ApiHandlers): void {
       }
 
       if (req.method === 'POST' && url.pathname === '/api/window/show') {
+        if (viaTailscale) {
+          // Raising the desktop window is for programs on this PC, not for the tailnet.
+          sendJson(res, 403, { status: 'error', message: 'Not available over Tailscale.' }, cors);
+          return;
+        }
         handlers?.showWindow();
         sendJson(res, 200, { status: 'ok' }, cors);
         return;
@@ -233,7 +247,7 @@ export function startApiServer(handlers?: ApiHandlers): void {
           res.end();
           return;
         }
-        if (serveStaticFile('/index.html', res)) return;
+        if (serveStaticFile('/index.html', res, viaTailscale ? TAILNET_FRAME_CSP : undefined)) return;
         res.writeHead(404);
         res.end('Not found');
         return;
@@ -241,7 +255,7 @@ export function startApiServer(handlers?: ApiHandlers): void {
 
       if (req.method === 'GET' && app.isPackaged) {
         const assetPath = url.pathname;
-        if (serveStaticFile(assetPath, res)) return;
+        if (serveStaticFile(assetPath, res, viaTailscale ? TAILNET_FRAME_CSP : undefined)) return;
       }
 
       res.writeHead(404, cors);

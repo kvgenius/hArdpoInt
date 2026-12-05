@@ -16,6 +16,7 @@ import { getEmbedOptions } from '../utils/themes';
 import { McpPanel } from '../components/McpPanel';
 import { ServicesPanel } from '../components/ServicesPanel';
 import { CommandsPanel } from '../components/CommandsPanel';
+import { TailscalePanel } from '../components/TailscalePanel';
 import { getCommandsApi, useFailedCommandCount } from '../utils/commandView';
 
 const POLL_MS = 3000;
@@ -123,7 +124,7 @@ function GpuProcessTabs({
   );
 }
 
-type DashTab = 'dashboard' | 'commands' | 'log' | 'updates';
+type DashTab = 'dashboard' | 'commands' | 'log' | 'remote' | 'updates';
 
 type UpdateUiStatus = 'idle' | 'checking' | UpdateCheckResult['status'];
 
@@ -253,6 +254,7 @@ export function Dashboard() {
   const logFailed = (status?.commandLog ?? []).some((e) => !e.ok);
   const updateAvailable = updateStatus === 'available';
   const commandsApi = embedded ? undefined : getCommandsApi();
+  const tailscaleApi = embedded ? undefined : window.hardpoint?.tailscale;
   const failedCommands = useFailedCommandCount();
   const tabs: { id: DashTab; label: string; badge?: string; alert?: boolean }[] = [
     { id: 'dashboard', label: 'Dashboard' },
@@ -273,6 +275,8 @@ export function Dashboard() {
       badge: logCount > 0 ? String(logCount) : undefined,
       alert: logFailed,
     },
+    // Tailscale access is changed only from the desktop window, never from the embed or the tailnet.
+    ...(tailscaleApi ? [{ id: 'remote' as const, label: 'Remote' }] : []),
     // Updates are handled in the desktop window, not the embed.
     ...(embedded
       ? []
@@ -308,8 +312,8 @@ export function Dashboard() {
         <div className="banners">
           {showEmbedBanner && (
             <p className="banner banner-info">
-              Embedded / browser mode — talking to Hardpoint over HTTP at 127.0.0.1:3921 (folder
-              pickers need the desktop window).
+              Embedded / browser mode — talking to Hardpoint over HTTP (also how Tailscale access
+              works). Folder pickers, commands and settings need the desktop window.
             </p>
           )}
           {pendingUpdate && (
@@ -449,6 +453,8 @@ export function Dashboard() {
       )}
 
       {tab === 'commands' && commandsApi && <CommandsPanel api={commandsApi} />}
+
+      {tab === 'remote' && tailscaleApi && <TailscalePanel api={tailscaleApi} />}
 
       {tab === 'log' && (
         <section className="card card-fill">

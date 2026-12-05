@@ -21,6 +21,10 @@ const hardpoint: HardpointApi = {
   stopMcpServer: (pid: number) => ipcRenderer.invoke('hardpoint:stopMcpServer', pid),
   addMcpConfigFile: () => ipcRenderer.invoke('hardpoint:addMcpConfigFile'),
   removeMcpConfigFile: (file: string) => ipcRenderer.invoke('hardpoint:removeMcpConfigFile', file),
+  tailscale: {
+    get: () => ipcRenderer.invoke('tailscale:get'),
+    set: (input) => ipcRenderer.invoke('tailscale:set', input),
+  },
   commands: {
     list: () => ipcRenderer.invoke('commands:list'),
     save: (command) => ipcRenderer.invoke('commands:save', command),
