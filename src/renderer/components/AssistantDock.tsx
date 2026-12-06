@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { isEmbeddedHttpMode } from '../utils/api';
 import { ChatPanel } from './ChatPanel';
 import './chat.css';
@@ -31,17 +31,26 @@ export function AssistantDock() {
     }
   }, []);
 
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  // After closing, hand keyboard focus back to the launcher so it isn't lost on a hidden panel.
+  const closeAndRefocus = useCallback(() => {
+    setOpenPersisted(false);
+    window.setTimeout(() => launcherRef.current?.focus(), 0);
+  }, [setOpenPersisted]);
+
   if (!agent) return null;
 
   return (
     <div className="assistant-dock">
       <div className={`assistant-window${open ? '' : ' assistant-hidden'}`}>
-        <ChatPanel agent={agent} onClose={() => setOpenPersisted(false)} onStatus={setStatus} />
+        <ChatPanel agent={agent} open={open} onClose={closeAndRefocus} onStatus={setStatus} />
       </div>
       {!open && (
         <button
+          ref={launcherRef}
           type="button"
           className={`btn assistant-launcher${status.needsApproval ? ' assistant-attention' : ''}`}
+          aria-label={status.needsApproval ? 'Open the assistant, it needs your OK' : 'Open the assistant'}
           onClick={() => setOpenPersisted(true)}
         >
           Assistant

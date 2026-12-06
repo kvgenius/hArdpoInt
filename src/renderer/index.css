@@ -1,4 +1,4 @@
-*,
+﻿*,
 *::before,
 *::after {
   box-sizing: border-box;
@@ -34,7 +34,7 @@ body {
   padding: 0;
 }
 
-/* ── App shell: fills the whole window; inner panes scroll, not the page ── */
+/* â”€â”€ App shell: fills the whole window; inner panes scroll, not the page â”€â”€ */
 
 .app-shell {
   height: 100%;
@@ -91,13 +91,16 @@ body {
   gap: 0.75rem;
 }
 
-/* ── View tabs (Dashboard / Command log / Updates) ── */
+/* â”€â”€ View tabs (Dashboard / Command log / Updates) â”€â”€ */
 
 .view-tabs {
   flex: none;
   display: flex;
   gap: 0.25rem;
   border-bottom: 1px solid var(--color-border, rgba(255, 255, 255, 0.12));
+  /* Four tabs don't fit a phone: scroll the strip sideways instead of wrapping or overflowing the page. */
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .view-tab {
@@ -111,10 +114,12 @@ body {
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: var(--dim-opacity, 0.85);
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
+  flex: none;
+  white-space: nowrap;
 }
 
 .view-tab:hover {
@@ -136,9 +141,11 @@ body {
   background: rgba(127, 127, 127, 0.3);
 }
 
+/* Tinted from the theme's own colours so the text keeps the theme's text-on-background contrast. */
 .tab-badge.alert {
-  background: var(--color-accent-red, #9b2226);
-  color: #fff;
+  background: color-mix(in srgb, var(--color-accent-red, #9b2226) 22%, var(--color-bg, #1a1a1a));
+  color: var(--color-text, #fff);
+  box-shadow: inset 0 0 0 1px var(--color-accent-red, #9b2226);
 }
 
 .banners {
@@ -149,7 +156,7 @@ body {
   margin-bottom: 0;
 }
 
-/* ── Dashboard grid ── */
+/* â”€â”€ Dashboard grid â”€â”€ */
 
 .dashboard-columns {
   flex: 1;
@@ -172,7 +179,7 @@ body {
   overflow-y: auto;
 }
 
-/* ── Cards ── */
+/* â”€â”€ Cards â”€â”€ */
 
 .card {
   background: var(--color-bg-hover, rgba(0, 0, 0, 0.25));
@@ -225,7 +232,7 @@ body {
 .card-meta {
   margin: 0.25rem 0;
   font-size: 0.85rem;
-  opacity: 0.85;
+  opacity: var(--dim-opacity, 0.85);
   word-break: break-all;
 }
 
@@ -257,12 +264,13 @@ body {
   word-break: break-all;
 }
 
+/* --dim-opacity is set per theme in utils/themes.ts so dimmed text keeps at least 4.5:1 contrast. */
 .muted {
-  opacity: 0.7;
+  opacity: var(--dim-opacity, 0.8);
   font-size: 0.9rem;
 }
 
-/* ── Buttons ── */
+/* â”€â”€ Buttons â”€â”€ */
 
 .btn {
   appearance: none;
@@ -272,7 +280,8 @@ body {
   font-size: 0.875rem;
   cursor: pointer;
   background: var(--color-primary-action, #444);
-  color: var(--color-text, #fff);
+  /* --color-on-action is set per theme when the theme's text colour is hard to read on its buttons. */
+  color: var(--color-on-action, var(--color-text, #fff));
 }
 
 .btn:hover:not(:disabled) {
@@ -300,22 +309,27 @@ body {
   margin: 0;
 }
 
+/* Pills are a tint of the status colour behind the theme's normal text colour (not fixed white), so
+   they stay readable on every theme. Each one also carries a symbol or word, never colour alone. */
 .status-pill {
   flex: none;
   font-size: 0.75rem;
-  padding: 0.15rem 0.5rem;
+  padding: 0.15rem 0.55rem;
   border-radius: 999px;
   font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text, #fff);
+  border: 1px solid transparent;
 }
 
 .status-ok {
-  background: var(--color-accent-green, #2d6a4f);
-  color: #fff;
+  background: color-mix(in srgb, var(--color-accent-green, #2d6a4f) 22%, var(--color-bg, #1a1a1a));
+  border-color: var(--color-accent-green, #2d6a4f);
 }
 
 .status-down {
-  background: var(--color-accent-red, #9b2226);
-  color: #fff;
+  background: color-mix(in srgb, var(--color-accent-red, #9b2226) 22%, var(--color-bg, #1a1a1a));
+  border-color: var(--color-accent-red, #9b2226);
 }
 
 .update-note {
@@ -324,7 +338,7 @@ body {
   color: var(--color-accent-green, #52b788);
 }
 
-/* ── Meters & stats ── */
+/* â”€â”€ Meters & stats â”€â”€ */
 
 .vram-row {
   display: flex;
@@ -344,6 +358,10 @@ body {
   height: 100%;
   background: var(--color-accent-blue, #4cc9f0);
   transition: width 0.3s ease;
+}
+
+.hot-note {
+  font-weight: 600;
 }
 
 .progress-fill.hot {
@@ -370,8 +388,8 @@ body {
 
 .stat-label {
   display: block;
-  font-size: 0.72rem;
-  opacity: 0.75;
+  font-size: 0.75rem;
+  opacity: var(--dim-opacity, 0.85);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -383,7 +401,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── GPU process list: fixed-size scroll region so it never resizes the card ── */
+/* â”€â”€ GPU process list: fixed-size scroll region so it never resizes the card â”€â”€ */
 
 .gpu-proc-panel {
   flex: 1;
@@ -418,11 +436,10 @@ body {
 .gpu-proc-hint {
   flex: none;
   margin: 0.5rem 0;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   line-height: 1.35;
-  /* Always exactly two lines so switching tabs never shifts the list. */
-  height: 2.7em;
-  overflow: hidden;
+  /* Room for three lines so the whole hint shows and switching tabs doesn't shift the list. */
+  min-height: 4.1em;
 }
 
 .proc-scroll {
@@ -463,7 +480,7 @@ body {
 
 .proc-meta {
   font-size: 0.75rem;
-  opacity: 0.7;
+  opacity: var(--dim-opacity, 0.85);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -478,7 +495,7 @@ body {
   padding: 0.75rem;
 }
 
-/* ── Mounts ── */
+/* â”€â”€ Mounts â”€â”€ */
 
 .mount-grid {
   display: grid;
@@ -607,26 +624,74 @@ body {
 }
 
 .banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: 4px;
   margin: 0 0 0.5rem;
+  color: var(--color-text, #eee);
 }
 
+.banner-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* For a banner that holds several blocks (text, a button, a form) rather than one message. */
+.banner-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.banner-stack .btn {
+  align-self: flex-start;
+}
+
+/* Tints of the theme's own status colours, so the text always has the theme's normal contrast. */
 .banner-error {
-  background: rgba(155, 34, 38, 0.35);
+  background: color-mix(in srgb, var(--color-accent-red, #9b2226) 20%, var(--color-bg, #1a1a1a));
   border: 1px solid var(--color-accent-red, #9b2226);
 }
 
 .banner-info {
-  background: rgba(34, 100, 155, 0.35);
-  border: 1px solid rgba(100, 180, 255, 0.5);
+  background: color-mix(in srgb, var(--color-accent-blue, #3a6ea5) 18%, var(--color-bg, #1a1a1a));
+  border: 1px solid var(--color-accent-blue, #3a6ea5);
   font-size: 0.85rem;
+}
+
+.banner-success {
+  background: color-mix(in srgb, var(--color-accent-green, #2d6a4f) 20%, var(--color-bg, #1a1a1a));
+  border: 1px solid var(--color-accent-green, #2d6a4f);
+  font-size: 0.9rem;
+}
+
+.banner-close {
+  flex: none;
+  appearance: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.15rem -0.35rem -0.15rem 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.banner-close:hover {
+  background: rgba(127, 127, 127, 0.3);
 }
 
 .cmd-preview {
   display: block;
   font-size: 0.75rem;
-  opacity: 0.75;
+  opacity: var(--dim-opacity, 0.85);
   margin-top: 0.35rem;
   word-break: break-all;
 }
@@ -638,7 +703,7 @@ body {
   align-items: flex-start;
 }
 
-/* ── Command log ── */
+/* â”€â”€ Command log â”€â”€ */
 
 .cmd-log {
   flex: 1;
@@ -684,7 +749,7 @@ body {
   color: inherit;
 }
 
-/* ── Mount editor (stepper) ── */
+/* â”€â”€ Mount editor (stepper) â”€â”€ */
 
 .mount-editor {
   overflow-y: auto;
@@ -765,6 +830,7 @@ body {
 
 .active-tab {
   outline: 1px solid var(--color-accent, #0f0);
+  font-weight: 600;
 }
 
 /* Stacked layout for narrow windows: the page scrolls instead of the panes. */
@@ -901,6 +967,7 @@ body {
 
 .filter-chip.active {
   background: var(--color-primary-action, #444);
+  color: var(--color-on-action, var(--color-text, #fff));
   border-color: transparent;
 }
 
@@ -989,12 +1056,13 @@ body {
 }
 
 .status-run {
-  background: var(--color-accent-blue, #3a6ea5);
-  color: #fff;
+  background: color-mix(in srgb, var(--color-accent-blue, #3a6ea5) 22%, var(--color-bg, #1a1a1a));
+  border-color: var(--color-accent-blue, #3a6ea5);
 }
 
 .status-idle {
-  background: rgba(127, 127, 127, 0.3);
+  background: color-mix(in srgb, var(--color-text, #ccc) 12%, var(--color-bg, #1a1a1a));
+  border-color: color-mix(in srgb, var(--color-text, #ccc) 40%, var(--color-bg, #1a1a1a));
 }
 
 .cb-output {
@@ -1128,4 +1196,515 @@ body {
 
 .cb-test-bad {
   color: var(--color-accent-red, #e5383b);
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• Accessibility, forms and responsive polish â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+
+/* A visible keyboard focus ring on everything: the theme's text colour with a halo in its background
+   colour, so it shows up on any surface in any theme. Mouse clicks don't trigger it. */
+:focus-visible {
+  outline: 2px solid var(--color-text, #fff);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--color-bg, #000);
+}
+
+/* Inputs draw their own focus border too, so keep the ring snug. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 100;
+  padding: 0.5rem 0.9rem;
+  border-radius: 4px;
+  background: var(--color-bg, #1a1a1a);
+  color: var(--color-text, #fff);
+  border: 1px solid var(--color-text, #fff);
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* The target of the skip link is focused by script only; no ring needed on the container. */
+.main-content:focus {
+  outline: none;
+}
+
+.tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Scrollable regions are keyboard-focusable so arrow keys can scroll them. */
+.proc-scroll:focus-visible,
+.cb-pre:focus-visible,
+.json-preview:focus-visible {
+  outline-offset: -2px;
+}
+
+.sr-only:focus,
+.sr-only:active {
+  position: static;
+}
+
+.log-intro {
+  flex: none;
+  margin: 0 0 0.5rem;
+}
+
+.cmd-log .cmd-state {
+  font-weight: 600;
+  font-size: 0.8rem;
+  min-width: 4.5rem;
+}
+
+.cmd-log .cmd-fail .cmd-state {
+  color: var(--color-accent-red, #f88);
+}
+
+/* First-run / empty states */
+.first-run {
+  padding: 0.75rem 0;
+  max-width: 40rem;
+}
+
+.first-run h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+.first-run p {
+  margin: 0 0 0.6rem;
+  line-height: 1.45;
+}
+
+.scan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.scan-head .scan-heading {
+  margin: 0;
+}
+
+.mount-help {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.panel-actions {
+  margin-top: 0.5rem;
+}
+
+.inline-btn {
+  margin-left: 0.5rem;
+}
+
+.cb-help {
+  margin: 0 0 0.7rem;
+}
+
+.cb-help summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.cb-form-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+}
+
+.cb-copied {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cb-copied.bad {
+  color: var(--color-accent-red, #e5383b);
+}
+
+/* Save / Next / Cancel stay in view at the bottom of a long form instead of scrolling away. */
+.form-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: 0.75rem;
+  padding: 0.6rem 0;
+  background: var(--color-bg-hover, #222);
+  border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.15));
+}
+
+.form-bar-hint {
+  margin: 0 0 0.5rem;
+}
+
+/* The mounts card keeps a usable height; the column scrolls when MCP servers push it down. */
+.dashboard-col-services {
+  overflow-y: auto;
+}
+
+.dashboard-col-services > .card-fill {
+  flex: 1 0 auto;
+  min-height: 22rem;
+}
+
+.dashboard-col-services > .mcp-card {
+  flex: none;
+  margin-top: 0;
+}
+
+/* Wide screens: put the command list and its output side by side. */
+@media (min-width: 1500px) {
+  .cb-body {
+    flex-direction: row;
+  }
+
+  .cb-list {
+    flex: 0 0 min(48%, 46rem);
+    max-height: none;
+  }
+
+  .cb-output {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Touch screens and phones: 44px targets, 16px inputs (stops iOS zooming in on focus), more breathing room. */
+@media (pointer: coarse), (max-width: 600px) {
+  .btn,
+  .btn-sm,
+  .filter-chip,
+  .view-tab,
+  .gpu-proc-tab,
+  .chat-chip,
+  .theme-picker select,
+  .mount-sort select,
+  .banner-close {
+    min-height: 44px;
+  }
+
+  .btn,
+  .btn-sm,
+  .banner-close {
+    min-width: 44px;
+  }
+
+  .btn,
+  .btn-sm {
+    padding: 0.5rem 0.9rem;
+    font-size: 0.9rem;
+  }
+
+  .banner-close {
+    margin: -0.3rem -0.5rem -0.3rem 0;
+  }
+
+  .filter-chip,
+  .gpu-proc-tab,
+  .chat-chip {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+
+  input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    flex: none;
+  }
+
+  .mount-stepper .field.check,
+  .cb-check {
+    min-height: 44px;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .chat-form {
+    align-items: stretch;
+  }
+
+  .card-footer {
+    gap: 0.75rem;
+  }
+}
+
+/* When the page itself scrolls (stacked layout), leave room so the floating Assistant button never
+   covers the last card. */
+@media (max-width: 900px) {
+  .main-content {
+    padding-bottom: 5rem;
+  }
+
+  .app-shell-bare .main-content {
+    padding-bottom: 0;
+  }
+}
+
+/* Phones */
+@media (max-width: 600px) {
+  .top-bar {
+    padding: 0.4rem 0.6rem;
+  }
+
+  .main-content {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .card {
+    padding: 0.7rem 0.75rem;
+  }
+
+  /* The tab strip stays pinned while the page scrolls. */
+  .view-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--color-bg, #1a1a1a);
+    scroll-snap-type: x proximity;
+  }
+
+  .view-tab {
+    padding: 0.45rem 0.7rem;
+    scroll-snap-align: start;
+  }
+
+  .card-header {
+    flex-wrap: wrap;
+  }
+
+  .card-header .btn-row-flush {
+    width: 100%;
+  }
+
+  .mount-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mount-search {
+    max-width: none;
+    flex: none;
+  }
+
+  .mount-sort {
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .mount-sort select {
+    flex: 1;
+    max-width: 14rem;
+  }
+
+  .stat-value {
+    font-size: 1.05rem;
+  }
+
+  /* GPU process rows: name and Kill on one line, the details underneath. */
+  .proc-scroll {
+    height: auto;
+    max-height: 16rem;
+  }
+
+  .proc-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'label action'
+      'meta meta';
+    height: auto;
+    row-gap: 0.15rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .proc-label {
+    grid-area: label;
+  }
+
+  .proc-meta {
+    grid-area: meta;
+    white-space: normal;
+  }
+
+  .proc-action {
+    grid-area: action;
+  }
+
+  /* Resource tables become stacked rows with the column name beside each value. */
+  .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table tr {
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--color-border, rgba(255, 255, 255, 0.15));
+  }
+
+  .data-table td {
+    border: none;
+    padding: 0.15rem 0.35rem;
+    overflow-wrap: anywhere;
+  }
+
+  .data-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  .data-table td.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-top: 0.4rem;
+  }
+
+  .scan-list li {
+    flex-wrap: wrap;
+  }
+
+  .mcp-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main main'
+      'pill stop';
+  }
+
+  .mcp-row .mcp-main {
+    grid-area: main;
+  }
+
+  .mcp-row .status-pill {
+    grid-area: pill;
+    justify-self: start;
+  }
+
+  .mcp-row .btn {
+    grid-area: stop;
+  }
+
+  .cb-host-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cb-host-row .mcp-main {
+    grid-column: 1 / -1;
+  }
+
+  /* Command rows: name on its own line, then status + Run, then the secondary actions. */
+  .cb-list {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .cb-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.4rem;
+    padding: 0.6rem 0.35rem;
+  }
+
+  .cb-row .cb-main {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+
+  .cb-main strong,
+  .cb-sub {
+    white-space: normal;
+  }
+
+  .cb-row .status-pill {
+    justify-self: start;
+  }
+
+  .cb-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .cb-output {
+    min-height: 16rem;
+  }
+
+  .cb-inline {
+    flex-wrap: wrap;
+  }
+
+  .cb-narrow input {
+    max-width: none;
+  }
+
+  .cmd-log .cmd-detail {
+    padding-left: 0;
+  }
+
+  .cmd-log .cmd-time {
+    min-width: 0;
+  }
+
+  .mount-stepper .stepper-tabs {
+    gap: 0.4rem;
+  }
+
+  /* Assistant: nearly full width, anchored to the bottom edge. */
+  .assistant-dock {
+    right: 0.5rem;
+    left: 0.5rem;
+    bottom: 0.5rem;
+    align-items: flex-end;
+  }
+
+  .assistant-window {
+    width: 100%;
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .chat-list {
+    max-height: 40dvh;
+  }
 }

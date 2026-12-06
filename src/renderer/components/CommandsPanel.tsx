@@ -12,6 +12,7 @@ import {
   timeAgo,
   type CommandView,
 } from '../utils/commandView';
+import { Banner } from './Banner';
 import { CommandEditor, blankCommand } from './CommandEditor';
 import { CommandOutput, type LiveRun } from './CommandOutput';
 import { HostEditor } from './HostEditor';
@@ -32,6 +33,14 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
   const [view, setView] = useState<CommandView>(loadCommandView);
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // A short confirmation ("Copied") fades on its own; errors stay until dismissed.
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
 
   const refresh = useCallback(async () => {
     try {
@@ -104,24 +113,33 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
   }
 
   async function remove(command: SavedCommand) {
-    if (!window.confirm(`Delete “${command.name}”?`)) return;
+    if (!window.confirm(`Delete “${command.name}”? This can't be undone.`)) return;
     const result = await api.delete(command.id);
     if (result.status === 'error') setError(result.message);
     else {
       if (selected === command.id) setSelected(null);
+      setNotice(`Deleted “${command.name}”.`);
       await refresh();
     }
   }
 
   function copy(command: SavedCommand) {
-    void navigator.clipboard?.writeText(copyableCommand(command, hostOf(command))).catch(() => undefined);
+    const text = copyableCommand(command, hostOf(command));
+    if (!navigator.clipboard) {
+      setError("This window can't reach the clipboard. Select the command text and copy it by hand.");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => setNotice(`Copied the command for “${command.name}”.`),
+      () => setError("Couldn't copy to the clipboard.")
+    );
   }
 
   if (!state) {
     return (
       <section className="card card-fill">
         <h2>Commands</h2>
-        {error ? <p className="banner banner-error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <Banner kind="error">{error}</Banner> : <p className="muted" role="status">Loading your commands…</p>}
       </section>
     );
   }
@@ -171,13 +189,34 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
           </button>
         </div>
       </div>
-      {error && <p className="banner banner-error">{error}</p>}
+      {error && (
+        <Banner kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
+      )}
+      {notice && (
+        <Banner kind="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Banner>
+      )}
 
       {commands.length === 0 ? (
-        <p className="muted">
-          Save the commands you keep retyping, for example <code>ssh kvg@192.168.68.110 punctual sync</code>, and run them with one click.
-          Add an SSH host first for anything that runs on another machine. Commands run only from this window, and risky ones always ask first.
-        </p>
+        <div className="first-run">
+          <h3>No saved commands yet</h3>
+          <p>
+            Save the commands you keep retyping, for example <code>ssh kvg@192.168.68.110 punctual sync</code>, and run
+            them with one click. Commands run only from this window, and risky ones always ask first.
+          </p>
+          <p className="muted">To run something on another machine, add an SSH host first.</p>
+          <div className="btn-row">
+            <button type="button" className="btn" onClick={() => setMode({ kind: 'edit', command: blankCommand() })}>
+              Add your first command
+            </button>
+            <button type="button" className="btn" onClick={() => setMode({ kind: 'hosts' })}>
+              Add an SSH host
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <div className="mount-toolbar">
@@ -185,6 +224,7 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
               <input
                 className="mount-search"
                 type="search"
+                aria-label="Search commands"
                 placeholder="Search commands…"
                 value={view.query}
                 onChange={(e) => setView({ ...view, query: e.target.value })}
@@ -215,7 +255,13 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
                 const risk = riskReason(c.command);
                 return (
                   <li key={c.id} className={`cb-row${selected === c.id ? ' selected' : ''}`}>
-                    <button type="button" className="cb-main" onClick={() => setSelected(c.id)} title={copyableCommand(c, hostOf(c))}>
+                    <button
+                      type="button"
+                      className="cb-main"
+                      aria-pressed={selected === c.id}
+                      onClick={() => setSelected(c.id)}
+                      title={copyableCommand(c, hostOf(c))}
+                    >
                       <strong>{c.name}</strong>
                       <span className="muted cb-sub">
                         {hostLabel(c)}
@@ -228,30 +274,32 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
                       <span className="status-pill status-run">Running…</span>
                     ) : last ? (
                       <span className={`status-pill ${last.outcome === 'ok' ? 'status-ok' : last.outcome === 'cancelled' ? 'status-idle' : 'status-down'}`}>
+                        <span aria-hidden="true">{last.outcome === 'ok' ? '✓' : last.outcome === 'cancelled' ? '–' : '✕'}</span>{' '}
                         {OUTCOME_LABEL[last.outcome]}
                       </span>
                     ) : (
                       <span className="status-pill status-idle">Never run</span>
                     )}
                     {running ? (
-                      <button type="button" className="btn btn-sm" onClick={() => void api.cancel(live[c.id].runId)}>
+                      <button type="button" className="btn btn-sm" aria-label={`Cancel ${c.name}`} onClick={() => void api.cancel(live[c.id].runId)}>
                         Cancel
                       </button>
                     ) : (
-                      <button type="button" className="btn btn-sm" disabled={starting !== null} onClick={() => void run(c)}>
-                        Run
+                      <button type="button" className="btn btn-sm" aria-label={`Run ${c.name}`} disabled={starting !== null} onClick={() => void run(c)}>
+                        {starting === c.id ? 'Starting…' : 'Run'}
                       </button>
                     )}
                     <span className="cb-actions">
-                      <button type="button" className="btn btn-sm" title="Copy the command" onClick={() => copy(c)}>
+                      <button type="button" className="btn btn-sm" aria-label={`Copy command for ${c.name}`} title="Copy the command" onClick={() => copy(c)}>
                         Copy
                       </button>
-                      <button type="button" className="btn btn-sm" disabled={running} onClick={() => setMode({ kind: 'edit', command: c })}>
+                      <button type="button" className="btn btn-sm" aria-label={`Edit ${c.name}`} disabled={running} onClick={() => setMode({ kind: 'edit', command: c })}>
                         Edit
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm"
+                        aria-label={`Duplicate ${c.name}`}
                         onClick={() =>
                           setMode({
                             kind: 'edit',
@@ -261,7 +309,7 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
                       >
                         Duplicate
                       </button>
-                      <button type="button" className="btn btn-sm" disabled={running} onClick={() => void remove(c)}>
+                      <button type="button" className="btn btn-sm" aria-label={`Delete ${c.name}`} disabled={running} onClick={() => void remove(c)}>
                         Delete
                       </button>
                     </span>
@@ -284,7 +332,7 @@ export function CommandsPanel({ api }: { api: CommandsApi }) {
                 onClear={() => void api.clearRun(selectedCommand.id).then(refresh)}
               />
             ) : (
-              <p className="muted cb-empty-output">Select a command to see its output.</p>
+              <p className="muted cb-empty-output">Pick a command from the list to see what it printed.</p>
             )}
           </div>
         </>

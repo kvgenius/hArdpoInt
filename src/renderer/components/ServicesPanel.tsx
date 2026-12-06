@@ -3,6 +3,7 @@ import type { DashboardMount, Mount, MountTemplateInfo, ScanHit } from '../../sh
 import { blankMount } from '../../shared/mountSchema';
 import { loopbackHostKey, loopbackPortFromUrl } from '../../shared/loopbackUrl';
 import { hardpointClient } from '../utils/api';
+import { Banner } from './Banner';
 import { MountCard } from './MountCard';
 import { MountStepper } from './MountStepper';
 import {
@@ -27,12 +28,15 @@ const FILTER_LABELS: Record<StatusFilter, string> = {
 };
 
 export function ServicesPanel({
+  loaded,
   mounts,
   busy,
   embedded,
   onBusy,
   onChanged,
 }: {
+  /** False until the first status arrives, so an empty list isn't mistaken for "no mounts yet". */
+  loaded: boolean;
   mounts: DashboardMount[];
   busy: string | null;
   embedded: boolean;
@@ -43,6 +47,8 @@ export function ServicesPanel({
   const [scanHits, setScanHits] = useState<ScanHit[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [panelError, setPanelError] = useState<string | null>(null);
+  // Confirms a finished action ("Started Ollama") so a press never looks like it did nothing.
+  const [notice, setNotice] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [editing, setEditing] = useState<Mount | null>(null);
   const [view, setView] = useState<MountView>(loadView);
@@ -56,12 +62,21 @@ export function ServicesPanel({
     void hardpointClient.listMountTemplates().then(setTemplates).catch(() => setTemplates([]));
   }, []);
 
-  async function run(key: string, fn: () => Promise<unknown>) {
+  // Clear a success note after a few seconds; errors stay until dismissed.
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
+  async function run(key: string, fn: () => Promise<unknown>, success?: string) {
     onBusy(key);
     setPanelError(null);
+    setNotice(null);
     try {
       await fn();
       await onChanged();
+      if (success) setNotice(success);
     } catch (e) {
       setPanelError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -72,6 +87,7 @@ export function ServicesPanel({
   async function handleScan() {
     setScanning(true);
     setPanelError(null);
+    setNotice(null);
     try {
       setScanHits(await hardpointClient.scanServices());
     } catch (e) {
@@ -97,12 +113,28 @@ export function ServicesPanel({
     );
   }
 
-  async function addTemplate(templateId: string) {
-    await run(`tpl-${templateId}`, async () => {
-      const result = await hardpointClient.addFromTemplate(templateId);
-      if (result.status === 'error') throw new Error(result.message);
-      setShowTemplates(false);
-    });
+  async function addTemplate(tpl: MountTemplateInfo) {
+    await run(
+      `tpl-${tpl.id}`,
+      async () => {
+        const result = await hardpointClient.addFromTemplate(tpl.id);
+        if (result.status === 'error') throw new Error(result.message);
+        setShowTemplates(false);
+      },
+      `Added ${tpl.name}. Open its card to set the launch folder and start it.`
+    );
+  }
+
+  function addBlankMount() {
+    setEditing(
+      blankMount({
+        stop: {
+          type: 'port',
+          port: 8080,
+          preview: 'taskkill listeners on TCP 8080',
+        },
+      })
+    );
   }
 
   const addedUrls = new Set(
@@ -151,31 +183,26 @@ export function ServicesPanel({
             type="button"
             className="btn btn-sm"
             disabled={!!busy}
+            aria-expanded={showTemplates}
             onClick={() => setShowTemplates((v) => !v)}
           >
             {showTemplates ? 'Hide templates' : 'Add from template'}
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={!!busy}
-            onClick={() =>
-              setEditing(
-                blankMount({
-                  stop: {
-                    type: 'port',
-                    port: 8080,
-                    preview: 'taskkill listeners on TCP 8080',
-                  },
-                })
-              )
-            }
-          >
+          <button type="button" className="btn btn-sm" disabled={!!busy} onClick={addBlankMount}>
             Add mount
           </button>
         </div>
       </div>
-      {panelError && <p className="banner banner-error">{panelError}</p>}
+      {panelError && (
+        <Banner kind="error" onDismiss={() => setPanelError(null)}>
+          {panelError}
+        </Banner>
+      )}
+      {notice && (
+        <Banner kind="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Banner>
+      )}
       <div className="scroll-body">
 
       {showTemplates && (
@@ -186,7 +213,7 @@ export function ServicesPanel({
               type="button"
               className="preset-card"
               disabled={!!busy}
-              onClick={() => void addTemplate(tpl.id)}
+              onClick={() => void addTemplate(tpl)}
             >
               <strong>{tpl.name}</strong>
               <span className="muted">{tpl.description}</span>
@@ -200,12 +227,17 @@ export function ServicesPanel({
       )}
 
       {scanHits && (
-        <div className="scan-results">
-          <h3 className="scan-heading">Scan results</h3>
+        <div className="scan-results" role="region" aria-label="Scan results">
+          <div className="scan-head">
+            <h3 className="scan-heading">Scan results</h3>
+            <button type="button" className="btn btn-sm" onClick={() => setScanHits(null)}>
+              Close results
+            </button>
+          </div>
           {newScanHits.length === 0 ? (
-            <p className="muted">
+            <p className="muted" role="status">
               {scanHits.length === 0
-                ? 'No known ports open on 127.0.0.1.'
+                ? 'No known local servers are running right now. Start the one you want, then scan again.'
                 : 'Everything found is already on the dashboard.'}
             </p>
           ) : (
@@ -223,6 +255,7 @@ export function ServicesPanel({
                     type="button"
                     className="btn btn-sm"
                     disabled={!!busy}
+                    aria-label={`Add ${hit.suggestedName} (${hit.hostUrl})`}
                     onClick={() => openFromScan(hit)}
                   >
                     Add
@@ -234,11 +267,30 @@ export function ServicesPanel({
         </div>
       )}
 
-      {mounts.length === 0 ? (
-        <p className="muted">
-          No mounts yet. Each mount is JSON in app data — scan localhost, add from a template, or
-          add one from scratch.
+      {!loaded ? (
+        <p className="muted" role="status">
+          Loading your mounts…
         </p>
+      ) : mounts.length === 0 ? (
+        // First run: say what a mount is and offer the three ways to make one.
+        <div className="first-run">
+          <h3>Nothing here yet</h3>
+          <p>
+            A <strong>mount</strong> is a card for a server on this PC (like Ollama or ComfyUI). It shows whether the
+            server is running and gives you Start, Stop and Open buttons.
+          </p>
+          <div className="btn-row">
+            <button type="button" className="btn" disabled={scanning || !!busy} onClick={() => void handleScan()}>
+              {scanning ? 'Scanning…' : 'Find running servers'}
+            </button>
+            <button type="button" className="btn" disabled={!!busy} onClick={() => setShowTemplates(true)}>
+              Pick from a template
+            </button>
+            <button type="button" className="btn" disabled={!!busy} onClick={addBlankMount}>
+              Set one up by hand
+            </button>
+          </div>
+        </div>
       ) : (
         <>
         {mounts.length > 1 && (
@@ -246,6 +298,7 @@ export function ServicesPanel({
             <input
               className="mount-search"
               type="search"
+              aria-label="Search mounts"
               placeholder="Search mounts…"
               value={view.query}
               onChange={(e) => setView({ ...view, query: e.target.value })}
@@ -280,6 +333,11 @@ export function ServicesPanel({
             </label>
           </div>
         )}
+        {mounts.length > 1 && (
+          <p className="sr-only" role="status">
+            Showing {visible.length} of {mounts.length} mounts
+          </p>
+        )}
         {visible.length === 0 && (
           <p className="muted">
             No mounts match.{' '}
@@ -298,16 +356,24 @@ export function ServicesPanel({
             busy={busy}
             embedded={embedded}
             onStart={() =>
-              void run(`${mount.id}-start`, async () => {
-                const result = await hardpointClient.runMountAction(mount.id, 'start');
-                if (result.status === 'error') throw new Error(result.message);
-              })
+              void run(
+                `${mount.id}-start`,
+                async () => {
+                  const result = await hardpointClient.runMountAction(mount.id, 'start');
+                  if (result.status === 'error') throw new Error(`Couldn't start ${mount.name}: ${result.message}`);
+                },
+                `Start sent to ${mount.name}. It can take a few seconds to show as running.`
+              )
             }
             onStop={() =>
-              void run(`${mount.id}-stop`, async () => {
-                const result = await hardpointClient.runMountAction(mount.id, 'stop');
-                if (result.status === 'error') throw new Error(result.message);
-              })
+              void run(
+                `${mount.id}-stop`,
+                async () => {
+                  const result = await hardpointClient.runMountAction(mount.id, 'stop');
+                  if (result.status === 'error') throw new Error(`Couldn't stop ${mount.name}: ${result.message}`);
+                },
+                `Stopped ${mount.name}.`
+              )
             }
             onPanelAction={(panelId, actionId, row) =>
               void run(`${mount.id}-${panelId}-${actionId}`, async () => {
@@ -343,12 +409,18 @@ export function ServicesPanel({
               })
             }
             onEdit={() => setEditing(mount)}
-            onRemove={() =>
-              void run(`del-${mount.id}`, async () => {
-                const result = await hardpointClient.deleteMount(mount.id);
-                if (result.status === 'error') throw new Error(result.message);
-              })
-            }
+            onRemove={() => {
+              // Removing only forgets the card; it never touches the server's files or process.
+              if (!window.confirm(`Remove “${mount.name}” from the dashboard?\n\nThis only deletes the card. The server itself is left alone.`)) return;
+              void run(
+                `del-${mount.id}`,
+                async () => {
+                  const result = await hardpointClient.deleteMount(mount.id);
+                  if (result.status === 'error') throw new Error(result.message);
+                },
+                `Removed ${mount.name}.`
+              );
+            }}
           />
         ))}
         </div>

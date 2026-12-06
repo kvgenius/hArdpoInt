@@ -83,10 +83,13 @@ function ApprovalCard({
 
 export function ChatPanel({
   agent,
+  open,
   onClose,
   onStatus,
 }: {
   agent: AgentApi;
+  /** The panel stays mounted while closed; this tells it when to take focus. */
+  open: boolean;
   onClose: () => void;
   onStatus: (status: { running: boolean; needsApproval: boolean }) => void;
 }) {
@@ -101,6 +104,12 @@ export function ChatPanel({
   });
   const [loginCode, setLoginCode] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Opening the assistant puts the cursor in the message box so you can just type.
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
 
   const handleEvent = useCallback((event: AgentEvent) => {
     switch (event.kind) {
@@ -200,10 +209,16 @@ export function ChatPanel({
   }
 
   return (
-    <section className="chat-panel">
+    <section
+      className="chat-panel"
+      aria-labelledby="assistant-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
       <div className="card-header">
-        <h2>Assistant</h2>
-        <div className="btn-row" style={{ margin: 0 }}>
+        <h2 id="assistant-title">Assistant</h2>
+        <div className="btn-row btn-row-flush">
           {items.length > 0 && (
             <button type="button" className="btn btn-sm" onClick={() => void newChat()}>
               New chat
@@ -246,7 +261,7 @@ export function ChatPanel({
       </details>
 
       {loggedIn === false && (
-        <div className="banner banner-info">
+        <div className="banner banner-info banner-stack">
           <p style={{ margin: '0 0 0.4rem' }}>
             Sign in to Claude to use the assistant. It opens your browser; Hardpoint never sees your password.
           </p>
@@ -276,6 +291,8 @@ export function ChatPanel({
               >
                 <input
                   className="chat-input"
+                  aria-label="Sign-in code"
+                  autoComplete="off"
                   value={loginCode}
                   placeholder="Paste the code from your browser"
                   onChange={(e) => setLoginCode(e.target.value)}
@@ -301,7 +318,7 @@ export function ChatPanel({
         </div>
       )}
 
-      <div className="chat-list" ref={listRef}>
+      <div className="chat-list" ref={listRef} role="log" aria-live="polite" aria-label="Conversation">
         {items.length === 0 && (
           <div className="chat-examples">
             {EXAMPLES.map((example) => (
@@ -359,6 +376,9 @@ export function ChatPanel({
           />
         ))}
         {running && approvals.length === 0 && <div className="chat-note">Working…</div>}
+        {items.length === 0 && loggedIn === false && (
+          <p className="muted chat-note">Sign in above to start chatting.</p>
+        )}
       </div>
 
       <form
@@ -369,8 +389,10 @@ export function ChatPanel({
         }}
       >
         <textarea
+          ref={inputRef}
           className="chat-input"
           rows={2}
+          aria-label="Message to the assistant"
           value={draft}
           placeholder="e.g. Set up Open WebUI so I can start it from here"
           disabled={loggedIn === false}

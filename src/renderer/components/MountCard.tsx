@@ -15,8 +15,13 @@ function formatCell(value: unknown, format?: 'bytes' | 'text'): string {
   return String(value);
 }
 
+// A symbol as well as a colour, so up and down are never told apart by colour alone.
 function StatusPill({ ok, label }: { ok: boolean; label: string }) {
-  return <span className={`status-pill ${ok ? 'status-ok' : 'status-down'}`}>{label}</span>;
+  return (
+    <span className={`status-pill ${ok ? 'status-ok' : 'status-down'}`}>
+      <span aria-hidden="true">{ok ? '●' : '○'}</span> {label}
+    </span>
+  );
 }
 
 export function MountCard({
@@ -58,10 +63,13 @@ export function MountCard({
         ? mount.launch.cwd
         : 'Not set';
 
+  const starting = busy === `${mount.id}-start`;
+  const stopping = busy === `${mount.id}-stop`;
+
   return (
-    <div className="service-card">
+    <div className="service-card" role="group" aria-label={mount.name}>
       <div className="card-header">
-        <h3>{mount.name}</h3>
+        <h3 title={mount.name}>{mount.name}</h3>
         {mount.reachable != null && (
           <StatusPill ok={mount.reachable} label={statusLabel(mount, mount.reachable)} />
         )}
@@ -87,24 +95,26 @@ export function MountCard({
           {mount.launch.mode === 'folder' ? 'Change folder' : 'Choose folder'}
         </button>
         {mount.launch.mode !== 'path' && (
-          <button type="button" className="btn btn-sm" disabled={!!busy} onClick={onUsePath}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!!busy}
+            title="Run the start command from anywhere, using programs found on your PATH"
+            onClick={onUsePath}
+          >
             Use PATH
           </button>
         )}
       </p>
 
-      {help && (
-        <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
-          {help}
-        </p>
-      )}
+      {help && <p className="muted mount-help">{help}</p>}
 
       {(showStart || (showStop && up) || showOpen) && (
       <div className="btn-row">
         {showStart && (
           <div className="action-with-cmd">
-            <button type="button" className="btn" disabled={!!busy} onClick={onStart}>
-              Start
+            <button type="button" className="btn" disabled={!!busy} aria-label={`Start ${mount.name}`} onClick={onStart}>
+              {starting ? 'Starting…' : 'Start'}
             </button>
             <code className="cmd-preview" title={mount.start?.preview ?? mount.start?.command}>
               {mount.start?.preview ?? mount.start?.command}
@@ -113,8 +123,8 @@ export function MountCard({
         )}
         {showStop && up && (
           <div className="action-with-cmd">
-            <button type="button" className="btn" disabled={!!busy} onClick={onStop}>
-              Stop
+            <button type="button" className="btn" disabled={!!busy} aria-label={`Stop ${mount.name}`} onClick={onStop}>
+              {stopping ? 'Stopping…' : 'Stop'}
             </button>
             <code className="cmd-preview" title={mount.stop?.preview}>
               {mount.stop?.preview ??
@@ -127,6 +137,7 @@ export function MountCard({
             <button
               type="button"
               className="btn"
+              aria-label={`${mount.open.label ?? 'Open'} (${mount.name}, opens in your browser)`}
               onClick={() => window.open(mount.open!.url, '_blank', 'noopener')}
             >
               {mount.open.label ?? 'Open'}
@@ -148,10 +159,10 @@ export function MountCard({
       ))}
 
       <div className="card-footer">
-        <button type="button" className="btn btn-sm" disabled={!!busy} onClick={onEdit}>
+        <button type="button" className="btn btn-sm" disabled={!!busy} aria-label={`Edit ${mount.name}`} onClick={onEdit}>
           Edit
         </button>
-        <button type="button" className="btn btn-sm" disabled={!!busy} onClick={onRemove}>
+        <button type="button" className="btn btn-sm" disabled={!!busy} aria-label={`Remove ${mount.name}`} onClick={onRemove}>
           Remove
         </button>
       </div>
@@ -178,7 +189,7 @@ function MountPanelView({
   return (
     <div className="mount-panel">
       {panelActions.length > 0 && (
-        <div className="btn-row" style={{ marginTop: 8 }}>
+        <div className="btn-row panel-actions">
           {panelActions.map((a) => (
             <button
               key={a.id}
@@ -194,29 +205,37 @@ function MountPanelView({
           ))}
         </div>
       )}
+      {/* data-label feeds the stacked, card-like layout the table switches to on phones. */}
       <table className="data-table">
         <thead>
           <tr>
             {panel.list.columns.map((c) => (
               <th key={c.header}>{c.header}</th>
             ))}
-            {rowActions.length > 0 && <th />}
+            {rowActions.length > 0 && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, idx) => (
             <tr key={idx}>
               {panel.list.columns.map((c) => (
-                <td key={c.header}>{formatCell(getByPath(row, c.from), c.format)}</td>
+                <td key={c.header} data-label={c.header}>
+                  {formatCell(getByPath(row, c.from), c.format)}
+                </td>
               ))}
               {rowActions.length > 0 && (
-                <td>
+                <td className="row-actions">
                   {rowActions.map((a) => (
                     <button
                       key={a.id}
                       type="button"
                       className="btn btn-sm"
                       disabled={!!busy}
+                      aria-label={`${a.label} ${formatCell(getByPath(row, panel.list.columns[0]?.from ?? ''), panel.list.columns[0]?.format)}`}
                       onClick={() => onPanelAction(panel.id, a.id, row)}
                     >
                       {a.label}
