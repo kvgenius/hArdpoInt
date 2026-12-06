@@ -1243,6 +1243,38 @@ textarea:focus-visible {
   flex-direction: column;
 }
 
+/* Remote (Tailscale) tab: a plain card that scrolls on its own, with form fields styled like the others. */
+.tab-panel-scroll {
+  overflow-y: auto;
+}
+
+.tab-panel-scroll .card {
+  flex: none;
+  max-width: 48rem;
+}
+
+.cb-textarea {
+  font: inherit;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.2));
+  border-radius: 4px;
+  padding: 0.35rem 0.55rem;
+  min-width: 0;
+  resize: vertical;
+}
+
+.cb-pre-static {
+  margin: 0.4rem 0;
+  padding: 0.55rem 0.7rem;
+  overflow: auto;
+  border-radius: 4px;
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.15));
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 0.8rem;
+  user-select: text;
+}
+
 /* Scrollable regions are keyboard-focusable so arrow keys can scroll them. */
 .proc-scroll:focus-visible,
 .cb-pre:focus-visible,

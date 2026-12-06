@@ -16,6 +16,7 @@ import {
 } from './services';
 import { scanLocalhostServices } from './scan';
 import { registerCommandIpc } from './commands/ipc';
+import { registerTailscaleIpc } from './tailscale';
 import type { CommandRunner } from './commands/runner';
 import { isTrustedRendererUrl } from './commands/trust';
 import { AgentSession } from './agent/session';
@@ -360,6 +361,7 @@ app.whenReady().then(() => {
   buildMenu();
   registerIpc();
   commandRunner = registerCommandIpc(() => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null));
+  registerTailscaleIpc(() => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null));
   startApiServer({ showWindow: showMainWindow, getPendingUpdate: () => pendingUpdateVersion });
   createWindow();
   setupAutoUpdater();

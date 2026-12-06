@@ -4,7 +4,7 @@
 
 Local dashboard for **local AI / tool servers** and **NVIDIA GPU** status on this machine. You scan localhost or add presets (Ollama, Chatterbox, ComfyUI, Wreckfest 2 server, …) — nothing is forced onto the dashboard. A mount's status can come from an HTTP request, a TCP port, or a process running from its launch folder (for servers with no HTTP endpoint). Start/Stop use each card’s actions; a loopback HTTP API supports embeds.
 
-This repo follows the shared conventions in [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards) (theming, release/CI, update-check, licensing, logo/branding) — see that repo for the rules this one is expected to keep up with.
+This repo follows the shared conventions in [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards) (theming, release/CI, update-check, licensing, logo/branding) — see that repo for the rules this one is expected to keep up with.
 
 ## Mounts
 
@@ -37,6 +37,16 @@ The floating **Assistant** button (desktop window only) opens a chat where you s
 
 `127.0.0.1:3921` answers only loopback Host headers (no DNS rebinding), and anything that changes state must come from a program with no browser Origin (Node, Python, Electron main) or from a page served from loopback. Websites and `null`-origin frames are refused, so a page you visit can't save or start a mount.
 
+## Tailscale access (optional, off by default)
+
+Hardpoint can be opened from your other devices through [Tailscale](https://tailscale.com). It still listens only on `127.0.0.1`; `tailscale serve` on this PC forwards your tailnet to it and tells Hardpoint who is calling.
+
+1. In the desktop window, open the **Remote** tab, add the Tailscale logins that may use it (for example `someone@github`), tick **Allow access over Tailscale** and Save.
+2. In PowerShell on this PC: `tailscale serve --bg 3921`.
+3. On another device on your tailnet, open the address that command prints (`https://<this-pc>.<tailnet>.ts.net`).
+
+Only requests that carry an allowed `Tailscale-User-Login`, are addressed to this PC's own tailnet name, and come from the page itself get in. Funnel (public) requests carry no identity, so they are refused. Someone allowed in can start and stop your mounts and change them (a mount's Start/Stop command runs on this PC), so only list logins you trust. Saved commands, the Assistant, folder pickers and these settings are desktop-window only. Undo with `tailscale serve reset`.
+
 ## Development
 
 ```
@@ -58,4 +68,4 @@ npm run package
 
 ## Releases
 
-Every push to `main` triggers [Auto Release](.github/workflows/auto-release.yml), which bumps a semantic version tag and calls [KVG_Standards' `release-electron.yml`](https://github.com/gerp93/KVG_Standards/blob/main/.github/workflows/release-electron.yml). [Cut Release](.github/workflows/cut-release.yml) is available for a manually chosen version. To force a release with no code change, add a dated entry to [`VERSION_BUMP.md`](VERSION_BUMP.md).
+Every push to `main` triggers [Auto Release](.github/workflows/auto-release.yml), which bumps a semantic version tag and calls [KVG_Standards' `release-electron.yml`](https://github.com/kvgenius/KVG_Standards/blob/main/.github/workflows/release-electron.yml). [Cut Release](.github/workflows/cut-release.yml) is available for a manually chosen version. To force a release with no code change, add a dated entry to [`VERSION_BUMP.md`](VERSION_BUMP.md).

@@ -18,6 +18,7 @@ import { ServicesPanel } from '../components/ServicesPanel';
 import { CommandsPanel } from '../components/CommandsPanel';
 import { Banner } from '../components/Banner';
 import { TabList, panelDomId, tabDomId } from '../components/Tabs';
+import { TailscalePanel } from '../components/TailscalePanel';
 import { getCommandsApi, useFailedCommandCount } from '../utils/commandView';
 
 const POLL_MS = 3000;
@@ -122,7 +123,7 @@ function GpuProcessTabs({
   );
 }
 
-type DashTab = 'dashboard' | 'commands' | 'log' | 'updates';
+type DashTab = 'dashboard' | 'commands' | 'log' | 'remote' | 'updates';
 
 type UpdateUiStatus = 'idle' | 'checking' | UpdateCheckResult['status'];
 
@@ -266,6 +267,7 @@ export function Dashboard() {
   const logFailed = (status?.commandLog ?? []).some((e) => !e.ok);
   const updateAvailable = updateStatus === 'available';
   const commandsApi = embedded ? undefined : getCommandsApi();
+  const tailscaleApi = embedded ? undefined : window.hardpoint?.tailscale;
   const failedCommands = useFailedCommandCount();
   const tabs: { id: DashTab; label: string; badge?: string; alert?: boolean; ariaLabel?: string }[] = [
     { id: 'dashboard', label: 'Dashboard' },
@@ -288,6 +290,8 @@ export function Dashboard() {
       alert: logFailed,
       ariaLabel: logCount > 0 ? `Command log, ${logCount} ${logCount === 1 ? 'entry' : 'entries'}${logFailed ? ', some failed' : ''}` : undefined,
     },
+    // Tailscale access is changed only from the desktop window, never from the embed or the tailnet.
+    ...(tailscaleApi ? [{ id: 'remote' as const, label: 'Remote' }] : []),
     // Updates are handled in the desktop window, not the embed.
     ...(embedded
       ? []
@@ -328,8 +332,8 @@ export function Dashboard() {
         <div className="banners">
           {showEmbedBanner && (
             <Banner kind="info">
-              You're viewing Hardpoint in a browser or embedded window. Folder pickers, saved commands and updates only work in the
-              Hardpoint desktop window.
+              You're viewing Hardpoint in a browser (this is also how Tailscale access works). Folder pickers, saved commands,
+              settings and updates only work in the Hardpoint desktop window.
             </Banner>
           )}
           {pendingUpdate && (
@@ -507,6 +511,17 @@ export function Dashboard() {
           aria-labelledby={tabDomId('view', 'commands')}
         >
           <CommandsPanel api={commandsApi} />
+        </div>
+      )}
+
+      {tab === 'remote' && tailscaleApi && (
+        <div
+          className="tab-panel tab-panel-scroll"
+          role="tabpanel"
+          id={panelDomId('view', 'remote')}
+          aria-labelledby={tabDomId('view', 'remote')}
+        >
+          <TailscalePanel api={tailscaleApi} />
         </div>
       )}
 
