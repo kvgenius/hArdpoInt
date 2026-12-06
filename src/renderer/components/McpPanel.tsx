@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { McpScanResult, McpServerInfo } from '../../shared/types';
+import { Banner } from './Banner';
 
 function runningFor(iso: string | null): string {
   if (!iso) return '';
@@ -35,9 +37,9 @@ function Row({ server, busy, onStop }: { server: McpServerInfo; busy: boolean; o
         <div className="muted mcp-sub">{details.join(' · ')}</div>
       </div>
       <span className={`status-pill ${server.orphaned ? 'status-down' : 'status-ok'}`}>
-        {server.orphaned ? 'Orphaned' : 'In use'}
+        <span aria-hidden="true">{server.orphaned ? '○' : '●'}</span> {server.orphaned ? 'Orphaned' : 'In use'}
       </span>
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={onStop}>
+      <button type="button" className="btn btn-sm" disabled={busy} aria-label={`Stop ${server.name}`} onClick={onStop}>
         Stop
       </button>
     </li>
@@ -67,6 +69,8 @@ export function McpPanel({
   const orphans = running.filter((s) => s.orphaned);
   const idle = (result?.configured ?? []).filter((c) => !c.running);
   const sources = result?.sources ?? [];
+  // The error is the parent's state; keep our own dismissed flag so closing it doesn't need the parent.
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
 
   return (
     <section className="card mcp-card">
@@ -75,7 +79,7 @@ export function McpPanel({
           MCP servers
           {running.length > 0 && <span className="muted"> ({running.length})</span>}
         </h2>
-        <div className="btn-row" style={{ margin: 0 }}>
+        <div className="btn-row btn-row-flush">
           <button type="button" className="btn btn-sm" disabled={!!busy} onClick={onRefresh}>
             Refresh
           </button>
@@ -87,15 +91,22 @@ export function McpPanel({
         </div>
       </div>
       <p className="muted mcp-intro">
-        Local servers started by apps like Claude Desktop, Claude Code and Cursor. <strong>Orphaned</strong>{' '}
-        means the app that started it has exited, so nothing is using it.
+        Helper programs that AI apps like Claude Desktop, Claude Code and Cursor start on this PC (MCP servers).{' '}
+        <strong>Orphaned</strong> means the app that started one has closed, so nothing is using it and it is safe to
+        stop.
       </p>
-      {error && <p className="banner banner-error">{error}</p>}
+      {error && error !== dismissedError && (
+        <Banner kind="error" onDismiss={() => setDismissedError(error)}>
+          {error}
+        </Banner>
+      )}
 
       {result === null ? (
-        <p className="muted">Looking…</p>
+        <p className="muted" role="status">
+          Looking for MCP servers…
+        </p>
       ) : running.length === 0 ? (
-        <p className="muted">No MCP servers are running.</p>
+        <p className="muted">No MCP servers are running right now.</p>
       ) : (
         <ul className="mcp-list">
           {running.map((server) => (
@@ -128,7 +139,12 @@ export function McpPanel({
                 {s.exists ? `${s.servers} server${s.servers === 1 ? '' : 's'}` : 'not found on this PC'}
               </span>
               {!s.builtIn && (
-                <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => onRemoveConfig(s.path)}>
+                <button
+                  type="button"
+                  className="btn btn-sm inline-btn"
+                  aria-label={`Remove ${s.label} from the list`}
+                  onClick={() => onRemoveConfig(s.path)}
+                >
                   Remove
                 </button>
               )}

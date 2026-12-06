@@ -64,6 +64,7 @@
 .chat-user {
   align-self: flex-end;
   background: var(--color-primary-action, #444);
+  color: var(--color-on-action, var(--color-text, #fff));
 }
 
 .chat-assistant {

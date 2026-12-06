@@ -16,6 +16,8 @@ import { getEmbedOptions } from '../utils/themes';
 import { McpPanel } from '../components/McpPanel';
 import { ServicesPanel } from '../components/ServicesPanel';
 import { CommandsPanel } from '../components/CommandsPanel';
+import { Banner } from '../components/Banner';
+import { TabList, panelDomId, tabDomId } from '../components/Tabs';
 import { TailscalePanel } from '../components/TailscalePanel';
 import { getCommandsApi, useFailedCommandCount } from '../utils/commandView';
 
@@ -48,7 +50,7 @@ function GpuProcessTabs({
 }: {
   processes: GpuProcess[];
   busy: string | null;
-  onKill: (pid: number) => void;
+  onKill: (process: GpuProcess) => void;
 }) {
   const [tab, setTab] = useState<GpuProcTab>('active');
   const active = processes.filter((p) => p.kind === 'active');
@@ -56,35 +58,31 @@ function GpuProcessTabs({
   const list = tab === 'active' ? active : ui;
   const hint =
     tab === 'active'
-      ? 'Real GPU work (models, encode, compute). Kill ends the whole process, not a clean unload. WDDM often hides per-process VRAM.'
-      : 'Desktop, browser and overlay clients holding a GPU context for compositing — usually idle.';
+      ? 'Programs doing real GPU work (models, video encoding). Kill stops the whole program at once, so it cannot save or unload cleanly. Windows often hides per-program VRAM.'
+      : 'Desktop, browser and overlay windows that keep a GPU connection open for drawing. Usually idle.';
 
   return (
     <div className="gpu-proc-panel">
-      <div className="gpu-proc-tabs" role="tablist" aria-label="GPU processes">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'active'}
-          className={`gpu-proc-tab${tab === 'active' ? ' active' : ''}`}
-          onClick={() => setTab('active')}
-        >
-          Active / compute ({active.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'ui'}
-          className={`gpu-proc-tab${tab === 'ui' ? ' active' : ''}`}
-          onClick={() => setTab('ui')}
-        >
-          UI &amp; overlays ({ui.length})
-        </button>
-      </div>
-      <p className="muted gpu-proc-hint" title={hint}>
-        {hint}
-      </p>
-      <div className="proc-scroll">
+      <TabList
+        className="gpu-proc-tabs"
+        tabClassName="gpu-proc-tab"
+        label="GPU processes"
+        idBase="gpu"
+        value={tab}
+        onChange={(id) => setTab(id as GpuProcTab)}
+        tabs={[
+          { id: 'active', label: `Active / compute (${active.length})` },
+          { id: 'ui', label: `UI & overlays (${ui.length})` },
+        ]}
+      />
+      <p className="muted gpu-proc-hint">{hint}</p>
+      <div
+        className="proc-scroll"
+        role="tabpanel"
+        id={panelDomId('gpu', tab)}
+        aria-labelledby={tabDomId('gpu', tab)}
+        tabIndex={0}
+      >
         {list.length > 0 ? (
           <ul className="proc-list">
             {list.map((p) => (
@@ -102,10 +100,11 @@ function GpuProcessTabs({
                       type="button"
                       className="btn btn-sm"
                       disabled={!!busy}
+                      aria-label={`Kill ${p.name} (PID ${p.pid})`}
                       title={`Force-kill PID ${p.pid} (${p.name})`}
-                      onClick={() => onKill(p.pid)}
+                      onClick={() => onKill(p)}
                     >
-                      Kill
+                      {busy === `kill-gpu-${p.pid}` ? 'Killing…' : 'Kill'}
                     </button>
                   )}
                 </span>
@@ -141,6 +140,8 @@ export function Dashboard() {
   const embedded = isEmbeddedHttpMode();
   const showEmbedBanner = embedded && !getEmbedOptions().bare;
   const [pendingUpdate, setPendingUpdate] = useState<string | null>(null);
+  // A failed button press (kill, clear log). Separate from the poll error, which clears itself.
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -148,7 +149,8 @@ export function Dashboard() {
       setStatus(next);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const detail = e instanceof Error ? e.message : String(e);
+      setError(`Can't refresh the status right now (${detail}). Hardpoint keeps trying every few seconds.`);
     }
   }, []);
 
@@ -231,12 +233,23 @@ export function Dashboard() {
 
   async function runAction(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
+    setActionError(null);
     try {
       await fn();
       await refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
+  }
+
+  function killGpuProcess(p: GpuProcess) {
+    if (!window.confirm(`Force-kill ${p.name} (PID ${p.pid})?\n\nIt stops immediately and can't save or unload cleanly.`)) return;
+    void runAction(`kill-gpu-${p.pid}`, async () => {
+      const result = await hardpointClient.killGpuProcess(p.pid);
+      if (result.status === 'error') throw new Error(result.message);
+    });
   }
 
   const gpu = status?.gpu;
@@ -256,7 +269,7 @@ export function Dashboard() {
   const commandsApi = embedded ? undefined : getCommandsApi();
   const tailscaleApi = embedded ? undefined : window.hardpoint?.tailscale;
   const failedCommands = useFailedCommandCount();
-  const tabs: { id: DashTab; label: string; badge?: string; alert?: boolean }[] = [
+  const tabs: { id: DashTab; label: string; badge?: string; alert?: boolean; ariaLabel?: string }[] = [
     { id: 'dashboard', label: 'Dashboard' },
     // Saved commands run only from the desktop window, so the embed never shows them.
     ...(commandsApi
@@ -266,6 +279,7 @@ export function Dashboard() {
             label: 'Commands',
             badge: failedCommands > 0 ? String(failedCommands) : undefined,
             alert: failedCommands > 0,
+            ariaLabel: failedCommands > 0 ? `Commands, ${failedCommands} failed last run` : undefined,
           },
         ]
       : []),
@@ -274,6 +288,7 @@ export function Dashboard() {
       label: 'Command log',
       badge: logCount > 0 ? String(logCount) : undefined,
       alert: logFailed,
+      ariaLabel: logCount > 0 ? `Command log, ${logCount} ${logCount === 1 ? 'entry' : 'entries'}${logFailed ? ', some failed' : ''}` : undefined,
     },
     // Tailscale access is changed only from the desktop window, never from the embed or the tailnet.
     ...(tailscaleApi ? [{ id: 'remote' as const, label: 'Remote' }] : []),
@@ -286,67 +301,98 @@ export function Dashboard() {
             label: 'Updates',
             badge: updateAvailable ? 'New' : undefined,
             alert: updateAvailable,
+            ariaLabel: updateAvailable ? 'Updates, a new version is available' : undefined,
           },
         ]),
   ];
 
   return (
     <div className="dashboard">
-      <nav className="view-tabs" role="tablist" aria-label="Views">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`view-tab${tab === t.id ? ' active' : ''}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-            {t.badge && <span className={`tab-badge${t.alert ? ' alert' : ''}`}>{t.badge}</span>}
-          </button>
-        ))}
-      </nav>
+      <TabList
+        as="nav"
+        className="view-tabs"
+        tabClassName="view-tab"
+        label="Views"
+        idBase="view"
+        value={tab}
+        onChange={(id) => setTab(id as DashTab)}
+        tabs={tabs.map((t) => ({
+          id: t.id,
+          ariaLabel: t.ariaLabel,
+          label: (
+            <>
+              {t.label}
+              {t.badge && <span className={`tab-badge${t.alert ? ' alert' : ''}`}>{t.badge}</span>}
+            </>
+          ),
+        }))}
+      />
 
-      {(showEmbedBanner || pendingUpdate || error) && (
+      {(showEmbedBanner || pendingUpdate || error || actionError) && (
         <div className="banners">
           {showEmbedBanner && (
-            <p className="banner banner-info">
-              Embedded / browser mode — talking to Hardpoint over HTTP (also how Tailscale access
-              works). Folder pickers, commands and settings need the desktop window.
-            </p>
+            <Banner kind="info">
+              You're viewing Hardpoint in a browser (this is also how Tailscale access works). Folder pickers, saved commands,
+              settings and updates only work in the Hardpoint desktop window.
+            </Banner>
           )}
           {pendingUpdate && (
-            <p className="banner banner-info">
+            <Banner kind="info">
               Hardpoint {pendingUpdate} is available.{' '}
-              <button type="button" className="btn" onClick={() => void showHardpointWindow()}>
+              <button type="button" className="btn btn-sm" onClick={() => void showHardpointWindow()}>
                 Open Hardpoint to update
               </button>
-            </p>
+            </Banner>
           )}
-          {error && <p className="banner banner-error">{error}</p>}
+          {error && <Banner kind="error">{error}</Banner>}
+          {actionError && (
+            <Banner kind="error" onDismiss={() => setActionError(null)}>
+              {actionError}
+            </Banner>
+          )}
         </div>
       )}
 
       {tab === 'dashboard' && (
-        <div className="dashboard-columns">
+        <div
+          className="dashboard-columns"
+          role="tabpanel"
+          id={panelDomId('view', 'dashboard')}
+          aria-labelledby={tabDomId('view', 'dashboard')}
+        >
           <div className="dashboard-col dashboard-col-system">
             <section className={`card card-gpu${gpu?.available ? '' : ' card-gpu-empty'}`}>
               <div className="card-header">
                 <h2>GPU</h2>
                 {gpu?.available && <span className="card-meta card-meta-inline">{gpu.name}</span>}
               </div>
-              {!gpu?.available ? (
-                <p className="muted">No NVIDIA GPU data (nvidia-smi not available).</p>
+              {!status ? (
+                <p className="muted" role="status">
+                  {error ? 'No GPU data yet — see the message above.' : 'Reading GPU stats…'}
+                </p>
+              ) : !gpu?.available ? (
+                <p className="muted">
+                  No NVIDIA graphics card found. GPU stats need an NVIDIA card with its driver installed (Hardpoint reads
+                  them from the driver's <code>nvidia-smi</code> tool).
+                </p>
               ) : (
                 <>
                   <div className="vram-row">
-                    <span>VRAM</span>
+                    <span>VRAM (video memory)</span>
                     <span>
+                      {vramPct != null && vramPct >= 90 && <strong className="hot-note">Nearly full · </strong>}
                       {formatMiB(gpu.memoryUsedMiB)} / {formatMiB(gpu.memoryTotalMiB)}
                     </span>
                   </div>
-                  <div className="progress-bar" aria-hidden={vramPct == null}>
+                  <div
+                    className="progress-bar"
+                    role={vramPct != null ? 'progressbar' : undefined}
+                    aria-label="VRAM used"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={vramPct ?? undefined}
+                    aria-valuetext={vramPct != null ? `${vramPct}%${vramPct >= 90 ? ', nearly full' : ''}` : undefined}
+                  >
                     <div
                       className={`progress-fill${vramPct != null && vramPct >= 90 ? ' hot' : ''}`}
                       style={{ width: vramPct != null ? `${vramPct}%` : '0%' }}
@@ -370,16 +416,7 @@ export function Dashboard() {
                       <span className="stat-value">{vramPct != null ? `${vramPct}%` : '—'}</span>
                     </div>
                   </div>
-                  <GpuProcessTabs
-                    processes={gpu.processes}
-                    busy={busy}
-                    onKill={(pid) =>
-                      void runAction(`kill-gpu-${pid}`, async () => {
-                        const result = await hardpointClient.killGpuProcess(pid);
-                        if (result.status === 'error') throw new Error(result.message);
-                      })
-                    }
-                  />
+                  <GpuProcessTabs processes={gpu.processes} busy={busy} onKill={killGpuProcess} />
                 </>
               )}
             </section>
@@ -391,17 +428,30 @@ export function Dashboard() {
                   <span className="card-meta card-meta-inline">{cpu.name ?? 'CPU'}</span>
                 )}
               </div>
-              {!cpu?.available ? (
-                <p className="muted">CPU stats unavailable.</p>
+              {!status ? (
+                <p className="muted" role="status">
+                  {error ? 'No CPU data yet — see the message above.' : 'Reading CPU and memory stats…'}
+                </p>
+              ) : !cpu?.available ? (
+                <p className="muted">CPU and memory stats aren't available right now.</p>
               ) : (
                 <>
                   <div className="vram-row">
-                    <span>RAM</span>
+                    <span>RAM (system memory)</span>
                     <span>
+                      {ramPct != null && ramPct >= 90 && <strong className="hot-note">Nearly full · </strong>}
                       {formatMiB(cpu.memoryUsedMiB)} / {formatMiB(cpu.memoryTotalMiB)}
                     </span>
                   </div>
-                  <div className="progress-bar" aria-hidden={ramPct == null}>
+                  <div
+                    className="progress-bar"
+                    role={ramPct != null ? 'progressbar' : undefined}
+                    aria-label="RAM used"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={ramPct ?? undefined}
+                    aria-valuetext={ramPct != null ? `${ramPct}%${ramPct >= 90 ? ', nearly full' : ''}` : undefined}
+                  >
                     <div
                       className={`progress-fill${ramPct != null && ramPct >= 90 ? ' hot' : ''}`}
                       style={{ width: ramPct != null ? `${ramPct}%` : '0%' }}
@@ -426,6 +476,7 @@ export function Dashboard() {
 
           <div className="dashboard-col dashboard-col-services">
             <ServicesPanel
+              loaded={status !== null}
               mounts={status?.mounts ?? []}
               busy={busy}
               embedded={embedded}
@@ -452,12 +503,35 @@ export function Dashboard() {
         </div>
       )}
 
-      {tab === 'commands' && commandsApi && <CommandsPanel api={commandsApi} />}
+      {tab === 'commands' && commandsApi && (
+        <div
+          className="tab-panel"
+          role="tabpanel"
+          id={panelDomId('view', 'commands')}
+          aria-labelledby={tabDomId('view', 'commands')}
+        >
+          <CommandsPanel api={commandsApi} />
+        </div>
+      )}
 
-      {tab === 'remote' && tailscaleApi && <TailscalePanel api={tailscaleApi} />}
+      {tab === 'remote' && tailscaleApi && (
+        <div
+          className="tab-panel tab-panel-scroll"
+          role="tabpanel"
+          id={panelDomId('view', 'remote')}
+          aria-labelledby={tabDomId('view', 'remote')}
+        >
+          <TailscalePanel api={tailscaleApi} />
+        </div>
+      )}
 
       {tab === 'log' && (
-        <section className="card card-fill">
+        <section
+          className="card card-fill"
+          role="tabpanel"
+          id={panelDomId('view', 'log')}
+          aria-labelledby={tabDomId('view', 'log')}
+        >
           <div className="card-header">
             <h2>Command log</h2>
             <button
@@ -466,16 +540,19 @@ export function Dashboard() {
               disabled={!!busy || logCount === 0}
               onClick={() => void runAction('clear-log', () => hardpointClient.clearCommandLog())}
             >
-              Clear
+              Clear log
             </button>
           </div>
+          <p className="muted log-intro">The start, stop and other commands Hardpoint ran for your mounts this session.</p>
           {logCount === 0 ? (
-            <p className="muted">No commands run yet this session.</p>
+            <p className="muted">Nothing has run yet this session. Start or stop a mount and it will show up here.</p>
           ) : (
             <ul className="cmd-log">
               {status!.commandLog.map((entry) => (
                 <li key={entry.id} className={entry.ok ? 'cmd-ok' : 'cmd-fail'}>
                   <span className="cmd-time">{new Date(entry.at).toLocaleTimeString()}</span>
+                  {/* Words and a symbol, not just colour, so a failure is clear to everyone. */}
+                  <span className="cmd-state">{entry.ok ? '✓ OK' : '✕ Failed'}</span>
                   <code>{entry.command}</code>
                   {entry.detail && <span className="cmd-detail">{entry.detail}</span>}
                 </li>
@@ -486,7 +563,12 @@ export function Dashboard() {
       )}
 
       {tab === 'updates' && (
-        <section className="card card-updates">
+        <section
+          className="card card-updates"
+          role="tabpanel"
+          id={panelDomId('view', 'updates')}
+          aria-labelledby={tabDomId('view', 'updates')}
+        >
           <h2>Updates</h2>
           <p className="card-meta">
             {appVersion ? `You're running version ${appVersion}.` : 'Loading version…'}
@@ -498,22 +580,26 @@ export function Dashboard() {
               disabled={updateStatus === 'checking' || updateStatus === 'unsupported'}
               onClick={() => void handleCheckForUpdates()}
             >
-              {updateStatus === 'checking' ? 'Checking…' : 'Check for Updates'}
+              {updateStatus === 'checking' ? 'Checking…' : 'Check for updates'}
             </button>
           </div>
-          {updateStatus === 'not-available' && <p className="muted">You're up to date.</p>}
-          {updateStatus === 'available' && updateMessage && (
-            <p className="update-note">{updateMessage}</p>
-          )}
-          {updateStatus === 'error' && updateMessage && (
-            <p className="banner banner-error">Check failed: {updateMessage}</p>
-          )}
-          {updateStatus === 'unsupported' && (
-            <p className="muted">
-              {updateMessage ??
-                'Update checks are only available in a packaged Hardpoint build, not in embeds or dev mode.'}
-            </p>
-          )}
+          {/* One live region so the result of the check is announced when it arrives. */}
+          <div role="status" aria-live="polite">
+            {updateStatus === 'checking' && <p className="muted">Looking for a newer version…</p>}
+            {updateStatus === 'not-available' && <p className="muted">You're up to date.</p>}
+            {updateStatus === 'available' && updateMessage && <p className="update-note">{updateMessage}</p>}
+            {updateStatus === 'error' && updateMessage && (
+              <p className="banner banner-error">
+                Couldn't check for updates: {updateMessage} Check your internet connection and try again.
+              </p>
+            )}
+            {updateStatus === 'unsupported' && (
+              <p className="muted">
+                {updateMessage ??
+                  'Update checks only work in an installed Hardpoint, not in the browser embed or a development build.'}
+              </p>
+            )}
+          </div>
         </section>
       )}
     </div>

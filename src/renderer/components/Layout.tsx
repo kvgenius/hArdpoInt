@@ -9,6 +9,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`app-shell${bare ? ' app-shell-bare' : ''}`}>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       {!bare && (
         <header className="top-bar">
           {!logoHidden && (
@@ -36,7 +39,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </label>
         </header>
       )}
-      <main className="main-content">{children}</main>
+      <main className="main-content" id="main-content" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }

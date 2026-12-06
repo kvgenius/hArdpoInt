@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TailscaleApi, TailscaleSettings } from '../../shared/tailscale';
+import { Banner } from './Banner';
 
 type Loaded = TailscaleSettings & { serveCommand: string };
 
@@ -59,18 +60,34 @@ export function TailscalePanel({ api }: { api: TailscaleApi }) {
         mounts, so list only logins you trust.
       </p>
 
-      <label className="field">
-        <span>
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Allow
-          access over Tailscale
-        </span>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => {
+            setEnabled(e.target.checked);
+            setSaved(false);
+          }}
+        />
+        Allow access over Tailscale
       </label>
 
-      <label className="field">
-        Allowed Tailscale logins, one per line, written exactly as Tailscale shows them (a GitHub
-        login is <code>name@github</code>, with no <code>.com</code>; a Google one is{' '}
-        <code>name@gmail.com</code>). If a device is refused, its page prints the login to add.
-        <textarea rows={3} value={logins} onChange={(e) => setLogins(e.target.value)} />
+      <label className="cb-field">
+        <span>
+          Allowed Tailscale logins, one per line, written exactly as Tailscale shows them (a GitHub
+          login is <code>name@github</code>, with no <code>.com</code>; a Google one is{' '}
+          <code>name@gmail.com</code>). If a device is refused, its page prints the login to add.
+        </span>
+        <textarea
+          className="cb-textarea"
+          rows={3}
+          spellCheck={false}
+          value={logins}
+          onChange={(e) => {
+            setLogins(e.target.value);
+            setSaved(false);
+          }}
+        />
       </label>
 
       <div className="btn-row">
@@ -78,14 +95,22 @@ export function TailscalePanel({ api }: { api: TailscaleApi }) {
           Save
         </button>
       </div>
-      {saved && <p className="muted">Saved.</p>}
-      {error && <p className="banner banner-error">{error}</p>}
+      {saved && (
+        <Banner kind="success" onDismiss={() => setSaved(false)}>
+          Saved.
+        </Banner>
+      )}
+      {error && (
+        <Banner kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
+      )}
 
       {settings && (
         <>
           <h3>Turn on the tailnet side</h3>
           <p className="muted">Run this once in PowerShell on this PC, then open the address it prints:</p>
-          <pre>
+          <pre className="cb-pre-static" tabIndex={0} aria-label="Command to run in PowerShell">
             <code>{settings.serveCommand}</code>
           </pre>
           <p className="muted">

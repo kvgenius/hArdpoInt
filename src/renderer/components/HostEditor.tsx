@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import type { CommandsApi, SavedCommand, SshHost } from '../../shared/commandSchema';
 import { sshTarget, validateHost } from '../../shared/commandSchema';
+import { Banner } from './Banner';
 
 function blankHost(): SshHost {
   return { id: `host-${Date.now().toString(36)}`, label: '', host: '', user: null, port: null, identityFile: null };
+}
+
+/** What an untouched new host looks like, to tell whether the form has been edited. */
+function blankHostLike(draft: SshHost): SshHost {
+  return { ...blankHost(), id: draft.id };
 }
 
 /** The SSH hosts commands can run on. Keys come from ssh itself; no passwords are stored. */
@@ -38,8 +44,20 @@ export function HostEditor({
     onChanged();
   }
 
+  // Leaving the form with typed-in changes asks first.
+  const original = draft ? (hosts.find((h) => h.id === draft.id) ?? null) : null;
+  const dirty = draft ? JSON.stringify(draft) !== JSON.stringify(original ?? blankHostLike(draft)) : false;
+
+  function closeForm() {
+    if (dirty && !window.confirm('Discard your changes to this host?')) return;
+    setDraft(null);
+    setError(null);
+  }
+
   async function remove(host: SshHost) {
-    if (!window.confirm(`Delete SSH host “${host.label}”?`)) return;
+    const uses = commands.filter((c) => c.where.kind === 'ssh' && c.where.hostId === host.id).length;
+    const warning = uses > 0 ? `\n\n${uses} saved command${uses === 1 ? ' uses' : 's use'} it and will stop working.` : '';
+    if (!window.confirm(`Delete SSH host “${host.label}”?${warning}`)) return;
     const result = await api.deleteHost(host.id);
     if (result.status === 'error') setError(result.message);
     else {
@@ -71,16 +89,30 @@ export function HostEditor({
           <button type="button" className="btn btn-sm" disabled={!!draft} onClick={() => setDraft(blankHost())}>
             Add host
           </button>
-          <button type="button" className="btn btn-sm" onClick={onDone}>
-            Back
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              if (dirty && !window.confirm('Leave without saving this host?')) return;
+              onDone();
+            }}
+          >
+            Back to commands
           </button>
         </div>
       </div>
       <div className="scroll-body">
-        <p className="muted cb-hint">
-          Commands connect with your system <code>ssh</code> and your SSH keys, never a password, and never prompt. An unknown server must be trusted once from a terminal (<code>ssh user@host</code>). If your key has a passphrase it needs to be loaded in ssh-agent.
-        </p>
-        {error && <p className="banner banner-error">{error}</p>}
+        <details className="cb-help">
+          <summary>How SSH hosts work</summary>
+          <p className="muted cb-hint">
+            Commands connect with your system <code>ssh</code> and your SSH keys, never a password, and never prompt. An unknown server must be trusted once from a terminal (<code>ssh user@host</code>). If your key has a passphrase it needs to be loaded in ssh-agent.
+          </p>
+        </details>
+        {error && (
+          <Banner kind="error" onDismiss={() => setError(null)}>
+            {error}
+          </Banner>
+        )}
 
         {hosts.length > 0 && (
           <ul className="mcp-list">
@@ -95,18 +127,23 @@ export function HostEditor({
                       {h.port !== null ? `:${h.port}` : ''}
                       {h.identityFile ? ` · key ${h.identityFile}` : ''} · {uses} command{uses === 1 ? '' : 's'}
                     </div>
-                    {testResult?.id === h.id && (
-                      <div className={`cb-test ${testResult.ok ? 'cb-test-ok' : 'cb-test-bad'}`}>{testResult.message}</div>
-                    )}
+                    <div role="status" aria-live="polite">
+                      {testResult?.id === h.id && (
+                        <div className={`cb-test ${testResult.ok ? 'cb-test-ok' : 'cb-test-bad'}`}>
+                          {testResult.ok ? '✓ ' : '✕ '}
+                          {testResult.message}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <button type="button" className="btn btn-sm" disabled={testing !== null} onClick={() => void test(h)}>
+                  <button type="button" className="btn btn-sm" aria-label={`Test connection to ${h.label}`} disabled={testing !== null} onClick={() => void test(h)}>
                     {testing === h.id ? 'Testing…' : 'Test'}
                   </button>
                   <span className="btn-row btn-row-flush">
-                    <button type="button" className="btn btn-sm" onClick={() => setDraft(h)}>
+                    <button type="button" className="btn btn-sm" aria-label={`Edit ${h.label}`} onClick={() => setDraft(h)}>
                       Edit
                     </button>
-                    <button type="button" className="btn btn-sm" onClick={() => void remove(h)}>
+                    <button type="button" className="btn btn-sm" aria-label={`Delete ${h.label}`} onClick={() => void remove(h)}>
                       Delete
                     </button>
                   </span>
@@ -117,7 +154,14 @@ export function HostEditor({
         )}
 
         {draft && (
-          <div className="cb-hostform">
+          <form
+            className="cb-hostform"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!problem && draft.host.trim()) void save();
+            }}
+          >
+            <h3 className="cb-form-title">{original ? 'Edit host' : 'New host'}</h3>
             <label className="cb-field">
               <span>Name</span>
               <input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Debian server" autoFocus />
@@ -134,6 +178,7 @@ export function HostEditor({
               <span>Port (blank = default)</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={65535}
                 value={draft.port ?? ''}
@@ -144,16 +189,27 @@ export function HostEditor({
               <span>Key file (blank = ssh default or agent)</span>
               <input value={draft.identityFile ?? ''} onChange={(e) => setDraft({ ...draft, identityFile: e.target.value })} placeholder="C:\Users\you\.ssh\id_ed25519" spellCheck={false} />
             </label>
-            {problem && draft.host.trim() && <p className="muted cb-hint">{problem}</p>}
-            <div className="btn-row">
-              <button type="button" className="btn" disabled={!!problem || !draft.host.trim()} onClick={() => void save()}>
-                Save host
-              </button>
-              <button type="button" className="btn" onClick={() => { setDraft(null); setError(null); }}>
-                Cancel
-              </button>
+            <div className="form-bar">
+              {(problem || !draft.host.trim()) && (
+                <p className="muted cb-hint form-bar-hint" id="host-save-hint">
+                  {draft.host.trim() ? problem : 'Enter the host (a name or IP address) to save.'}
+                </p>
+              )}
+              <div className="btn-row btn-row-flush">
+                <button
+                  type="submit"
+                  className="btn"
+                  disabled={!!problem || !draft.host.trim()}
+                  aria-describedby={problem || !draft.host.trim() ? 'host-save-hint' : undefined}
+                >
+                  Save host
+                </button>
+                <button type="button" className="btn" onClick={closeForm}>
+                  Cancel
+                </button>
+              </div>
             </div>
-          </div>
+          </form>
         )}
       </div>
     </section>

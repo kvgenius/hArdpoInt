@@ -3,6 +3,7 @@ import type { CommandsApi, SavedCommand, SshHost } from '../../shared/commandSch
 import { DEFAULT_TIMEOUT_SEC, MAX_TIMEOUT_SEC, copyableCommand, describeInvocation, validateCommand } from '../../shared/commandSchema';
 import { riskReason, secretWarning } from '../../shared/commandRisk';
 import { hardpointClient } from '../utils/api';
+import { Banner } from './Banner';
 
 export function blankCommand(over: Partial<SavedCommand> = {}): SavedCommand {
   return {
@@ -50,6 +51,18 @@ export function CommandEditor({
     hosts
   );
   const canPreview = draft.command.trim() && (draft.where.kind === 'local' || host);
+  // Say why Save is greyed out instead of leaving it silently dead.
+  const saveBlocker = !draft.name.trim()
+    ? 'Give the command a name to save it.'
+    : !draft.command.trim()
+      ? 'Type the command to run, then save.'
+      : problem;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+
+  function cancel() {
+    if (dirty && !window.confirm('Discard your changes to this command?')) return;
+    onCancel();
+  }
 
   async function chooseFolder() {
     const pick = await hardpointClient.chooseMountDir();
@@ -82,8 +95,18 @@ export function CommandEditor({
       <div className="card-header">
         <h2>{initial.name ? 'Edit command' : 'New command'}</h2>
       </div>
-      <div className="scroll-body">
-        {error && <p className="banner banner-error">{error}</p>}
+      <form
+        className="scroll-body"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!saving && !saveBlocker) void save();
+        }}
+      >
+        {error && (
+          <Banner kind="error" onDismiss={() => setError(null)}>
+            {error}
+          </Banner>
+        )}
 
         <label className="cb-field">
           <span>Name</span>
@@ -122,7 +145,15 @@ export function CommandEditor({
         {hosts.length === 0 && (
           <p className="muted cb-hint">
             To run something on another machine, add an SSH host first.{' '}
-            <button type="button" className="btn btn-sm" onClick={onManageHosts}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                // Hosts live on their own screen, which closes this form.
+                if (dirty && !window.confirm('Leave this form? Your unsaved changes to this command will be lost.')) return;
+                onManageHosts();
+              }}
+            >
               Add SSH host…
             </button>
           </p>
@@ -160,6 +191,7 @@ export function CommandEditor({
           <span>Timeout (seconds)</span>
           <input
             type="number"
+            inputMode="numeric"
             min={1}
             max={MAX_TIMEOUT_SEC}
             value={draft.timeoutSec}
@@ -183,7 +215,7 @@ export function CommandEditor({
           <input value={draft.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="Sets the Samsung clocks via the server" />
         </label>
 
-        {secret && <p className="banner banner-error">{secret}</p>}
+        {secret && <Banner kind="error">{secret}</Banner>}
 
         {canPreview ? (
           <div className="cb-field">
@@ -195,17 +227,28 @@ export function CommandEditor({
           </div>
         ) : null}
 
-        {problem && draft.name.trim() && draft.command.trim() && <p className="muted cb-hint">{problem}</p>}
-
-        <div className="btn-row">
-          <button type="button" className="btn" disabled={saving || !!problem || !draft.name.trim()} onClick={() => void save()}>
-            Save
-          </button>
-          <button type="button" className="btn" disabled={saving} onClick={onCancel}>
-            Cancel
-          </button>
+        {/* Stays in view at the bottom of the card while the form scrolls. */}
+        <div className="form-bar">
+          {saveBlocker && (
+            <p className="muted cb-hint form-bar-hint" id="cb-save-hint">
+              {saveBlocker}
+            </p>
+          )}
+          <div className="btn-row btn-row-flush">
+            <button
+              type="submit"
+              className="btn"
+              disabled={saving || !!saveBlocker}
+              aria-describedby={saveBlocker ? 'cb-save-hint' : undefined}
+            >
+              {saving ? 'Saving…' : 'Save command'}
+            </button>
+            <button type="button" className="btn" disabled={saving} onClick={cancel}>
+              Cancel
+            </button>
+          </div>
         </div>
-      </div>
+      </form>
     </section>
   );
 }

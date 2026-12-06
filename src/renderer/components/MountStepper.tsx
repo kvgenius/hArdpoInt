@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Mount } from '../../shared/mountSchema';
 import {
   blankMount,
@@ -8,6 +8,8 @@ import {
   portFromHostUrl,
 } from '../../shared/mountSchema';
 import { hardpointClient } from '../utils/api';
+import { Banner } from './Banner';
+import { TabList, panelDomId, tabDomId } from './Tabs';
 
 const STEPS = ['Identity', 'Launch', 'Start', 'Stop', 'Panels', 'Review'] as const;
 
@@ -32,6 +34,18 @@ export function MountStepper({
   const [probe, setProbe] = useState<boolean | null>(null);
 
   const step = STEPS[stepIndex];
+  const rootRef = useRef<HTMLDivElement>(null);
+  // On a phone the page is stacked, so the editor can open below the fold; bring it into view.
+  useEffect(() => {
+    rootRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
+  const initialJson = useMemo(() => JSON.stringify(normalizeMount(initial) ?? blankMount(initial)), [initial]);
+  const dirty = mode === 'json' ? jsonText.trim() !== JSON.stringify(JSON.parse(initialJson), null, 2) : JSON.stringify(draft) !== initialJson;
+
+  function cancel() {
+    if (dirty && !window.confirm('Discard your changes to this mount?')) return;
+    onCancel();
+  }
 
   useEffect(() => {
     if (mode === 'json') {
@@ -126,56 +140,66 @@ export function MountStepper({
   }
 
   return (
-    <div className="mount-stepper">
+    <div className="mount-stepper" ref={rootRef}>
       <div className="card-header">
         <h2>{initial.name ? `Edit mount` : 'Add mount'}</h2>
-        <div className="btn-row" style={{ margin: 0 }}>
+        <div className="btn-row btn-row-flush" role="group" aria-label="Editing mode">
           <button
             type="button"
             className={`btn btn-sm${mode === 'visual' ? ' active-tab' : ''}`}
+            aria-pressed={mode === 'visual'}
             onClick={switchToVisual}
           >
-            Visual
+            Form
           </button>
           <button
             type="button"
             className={`btn btn-sm${mode === 'json' ? ' active-tab' : ''}`}
+            aria-pressed={mode === 'json'}
+            title="Edit the raw settings (for advanced changes like resource tables)"
             onClick={switchToJson}
           >
-            Mount JSON
+            Advanced (JSON)
           </button>
         </div>
       </div>
 
+      {error && (
+        <Banner kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
+      )}
+
       {mode === 'visual' && (
         <>
-          <div className="stepper-tabs" role="tablist">
-            {STEPS.map((s, i) => (
-              <button
-                key={s}
-                type="button"
-                role="tab"
-                className={`gpu-proc-tab${i === stepIndex ? ' active' : ''}`}
-                onClick={() => setStepIndex(i)}
-              >
-                {i + 1}. {s}
-              </button>
-            ))}
-          </div>
+          <TabList
+            className="stepper-tabs"
+            tabClassName="gpu-proc-tab"
+            label="Steps"
+            idBase="step"
+            value={step}
+            onChange={(id) => setStepIndex(STEPS.indexOf(id as (typeof STEPS)[number]))}
+            tabs={STEPS.map((s, i) => ({ id: s, label: `${i + 1}. ${s}` }))}
+          />
 
           {step === 'Identity' && (
-            <div className="stepper-body">
+            <div className="stepper-body" role="tabpanel" id={panelDomId('step', step)} aria-labelledby={tabDomId('step', step)}>
               <label className="field">
                 Name
                 <input
                   value={draft.name}
+                  autoComplete="off"
+                  aria-invalid={!draft.name.trim() ? true : undefined}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
               </label>
               <label className="field">
-                Host URL
+                Host URL (where the server listens)
                 <input
                   value={draft.hostUrl ?? ''}
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
                   onChange={(e) =>
                     setDraft({
                       ...draft,
@@ -189,6 +213,9 @@ export function MountStepper({
                 Open button URL (optional)
                 <input
                   value={draft.open?.url ?? ''}
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
                   onChange={(e) => {
                     const url = e.target.value;
                     setDraft({
@@ -239,6 +266,7 @@ export function MountStepper({
                   TCP port
                   <input
                     type="number"
+                    inputMode="numeric"
                     value={draft.probe.port}
                     onChange={(e) => {
                       const port = Number(e.target.value);
@@ -257,16 +285,19 @@ export function MountStepper({
                 </p>
               )}
               {!draft.probe && (
-                <p className="muted">
-                  Probe: {probe == null ? '—' : probe ? 'Reachable' : 'Down'}
+                <p className="muted" role="status">
+                  Check of the Host URL: {probe == null ? 'not checked yet' : probe ? '● Reachable' : '○ Not reachable'}
                 </p>
               )}
             </div>
           )}
 
           {step === 'Launch' && (
-            <div className="stepper-body">
-              <p className="muted">Where Start runs from.</p>
+            <div className="stepper-body" role="tabpanel" id={panelDomId('step', step)} aria-labelledby={tabDomId('step', step)}>
+              <p className="muted">
+                The folder Hardpoint runs the start command from. Pick <strong>Use PATH</strong> if the program is
+                installed system-wide (like <code>ollama</code>).
+              </p>
               <div className="btn-row">
                 <button
                   type="button"
@@ -301,11 +332,13 @@ export function MountStepper({
           )}
 
           {step === 'Start' && (
-            <div className="stepper-body">
+            <div className="stepper-body" role="tabpanel" id={panelDomId('step', step)} aria-labelledby={tabDomId('step', step)}>
               <label className="field">
                 Start command
                 <input
                   value={draft.start?.command ?? ''}
+                  autoComplete="off"
+                  spellCheck={false}
                   onChange={(e) => {
                     const command = e.target.value;
                     setDraft({
@@ -351,13 +384,13 @@ export function MountStepper({
                     })
                   }
                 />
-                Require launch folder (cwd)
+                Don&apos;t allow Start until a launch folder is chosen
               </label>
             </div>
           )}
 
           {step === 'Stop' && (
-            <div className="stepper-body">
+            <div className="stepper-body" role="tabpanel" id={panelDomId('step', step)} aria-labelledby={tabDomId('step', step)}>
               <label className="field">
                 Stop method
                 <select
@@ -388,7 +421,7 @@ export function MountStepper({
               </label>
               {draft.stop?.type === 'shell' && (
                 <p className="muted">
-                  Shell stop command: <code>{draft.stop.command}</code> (edit in Mount JSON).
+                  Shell stop command: <code>{draft.stop.command}</code> (change it in Advanced (JSON)).
                 </p>
               )}
               {draft.stop?.type !== 'process' && draft.stop?.type !== 'shell' && (
@@ -396,6 +429,7 @@ export function MountStepper({
                   Stop port
                   <input
                     type="number"
+                    inputMode="numeric"
                     value={
                       draft.stop?.type === 'port'
                         ? draft.stop.port ?? portFromHostUrl(draft.hostUrl, 8080)
@@ -445,11 +479,10 @@ export function MountStepper({
           )}
 
           {step === 'Panels' && (
-            <div className="stepper-body">
+            <div className="stepper-body" role="tabpanel" id={panelDomId('step', step)} aria-labelledby={tabDomId('step', step)}>
               <p className="muted">
-                Resource tables (list API → columns → actions) are easiest to edit in{' '}
-                <strong>Mount JSON</strong>. Visual mode lets you clear panels or keep what&apos;s
-                there.
+                Panels are optional tables on the card, like the list of loaded models on Ollama. They are easiest to
+                edit in <strong>Advanced (JSON)</strong>. Here you can keep them as they are or clear them.
               </p>
               <p className="card-meta">
                 {draft.panels.length === 0
@@ -466,21 +499,25 @@ export function MountStepper({
                 </button>
               )}
               <button type="button" className="btn btn-sm" onClick={switchToJson}>
-                Edit panels in JSON
+                Edit panels in Advanced (JSON)
               </button>
             </div>
           )}
 
           {step === 'Review' && (
-            <div className="stepper-body">
-              <pre className="json-preview">{JSON.stringify(draft, null, 2)}</pre>
+            <div className="stepper-body" role="tabpanel" id={panelDomId('step', step)} aria-labelledby={tabDomId('step', step)}>
+              <p className="muted">This is what will be saved. Check it, then save.</p>
+              <pre className="json-preview" tabIndex={0} aria-label="Mount settings that will be saved">
+                {JSON.stringify(draft, null, 2)}
+              </pre>
             </div>
           )}
 
-          <div className="btn-row stepper-nav">
+          {/* Sticky on small screens so Next / Save never scrolls away. */}
+          <div className="btn-row stepper-nav form-bar">
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn"
               disabled={stepIndex === 0}
               onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
             >
@@ -496,10 +533,10 @@ export function MountStepper({
               </button>
             ) : (
               <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
-                Save mount
+                {busy ? 'Saving…' : 'Save mount'}
               </button>
             )}
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={onCancel}>
+            <button type="button" className="btn" disabled={busy} onClick={cancel}>
               Cancel
             </button>
           </div>
@@ -508,17 +545,21 @@ export function MountStepper({
 
       {mode === 'json' && (
         <div className="stepper-body">
-          <textarea
-            className="json-editor"
-            value={jsonText}
-            onChange={(e) => {
-              setJsonText(e.target.value);
-              setJsonError(null);
-            }}
-            spellCheck={false}
-          />
-          {jsonError && <p className="banner banner-error">{jsonError}</p>}
-          <div className="btn-row">
+          <label className="field">
+            Mount settings (JSON)
+            <textarea
+              className="json-editor"
+              value={jsonText}
+              aria-invalid={jsonError ? true : undefined}
+              onChange={(e) => {
+                setJsonText(e.target.value);
+                setJsonError(null);
+              }}
+              spellCheck={false}
+            />
+          </label>
+          {jsonError && <Banner kind="error">{jsonError}</Banner>}
+          <div className="btn-row form-bar">
             <button
               type="button"
               className="btn"
@@ -527,16 +568,14 @@ export function MountStepper({
                 if (applyJson()) void save();
               }}
             >
-              Save mount
+              {busy ? 'Saving…' : 'Save mount'}
             </button>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={onCancel}>
+            <button type="button" className="btn" disabled={busy} onClick={cancel}>
               Cancel
             </button>
           </div>
         </div>
       )}
-
-      {error && <p className="banner banner-error">{error}</p>}
     </div>
   );
 }
